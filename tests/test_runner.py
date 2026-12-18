@@ -94,7 +94,8 @@ def test_same_seed_gives_the_same_metrics(
 
 
 def test_methods_are_paired_by_seed(raw: RawData) -> None:
-    """Task 1 has no replay, so fine-tune and ER must be bit-identical after it."""
+    """Task 1 has no replay, so fine-tune and ER must be bit-identical after it, and so must the
+    next task's new head."""
     runs = [Run(_cfg(m), raw) for m in ("finetune", "er")]
     states = []
     for r in runs:
@@ -103,6 +104,8 @@ def test_methods_are_paired_by_seed(raw: RawData) -> None:
             torch.manual_seed(0)
             r._add_head(0)
             r._train(task.train_x, task.train_y, r._steps_for(task), replay=False)
+            torch.rand(1 + len(states))  # later heads must not depend on the global RNG state
+            r._add_head(1)
         states.append(r.model.state_dict())
     assert all(torch.equal(states[0][k], states[1][k]) for k in states[0])
 
@@ -132,6 +135,37 @@ def test_er_memory_counts_the_exemplars(raw: RawData, tmp_path: Path) -> None:
 def test_learns_easy_classes_when_trained_jointly(raw: RawData, tmp_path: Path) -> None:
     cfg = _cfg("joint", "benchmark.epochs_per_task=10", "optimizer.lr=0.1")
     assert _run(cfg, raw, tmp_path)["acc"] > 0.9
+
+
+def test_task_incremental_scores_each_task_on_its_own_classes(raw: RawData) -> None:
+    """A huge bias on the last head captures every class-incremental prediction, but must not
+    touch the task-incremental score of an earlier task."""
+    scores = {}
+    for scenario in ("class_incremental", "task_incremental"):
+        r = Run(_cfg("finetune", f"scenario={scenario}", "benchmark.epochs_per_task=5"), raw)
+        task = r.stream.tasks[0]
+        r._add_head(0)
+        r._train(task.train_x, task.train_y, r._steps_for(task), replay=False)
+        before = r.accuracy(task)
+        r._add_head(1)
+        last = r.model.heads[1]
+        assert isinstance(last, torch.nn.Linear)
+        torch.nn.init.constant_(last.bias, 1e4)
+        scores[scenario] = (before, r.accuracy(task))
+    assert scores["class_incremental"][0] > 0.5
+    assert scores["class_incremental"][1] == 0.0
+    assert scores["task_incremental"][0] == scores["task_incremental"][1]
+
+
+def test_cifar_shaped_data_runs_with_augmentation(tmp_path: Path) -> None:
+    gen = torch.Generator().manual_seed(0)
+    y = torch.arange(6).repeat(20)
+    x = torch.randint(0, 256, (120, 3, 32, 32), generator=gen, dtype=torch.uint8)
+    cfg = _cfg("er", "benchmark=split_cifar100", "benchmark.classes_per_task=2")
+    assert cfg.benchmark.augmentation == "crop_flip"
+    result = _run(cfg, RawData(x, y, x[:30], y[:30]), tmp_path)
+    # 40 images per task, 90% for training, batches of 8, 5 epochs, 3 tasks
+    assert result["steps"] == 3 * 4 * 5
 
 
 def test_event_log_records_the_run(raw: RawData, tmp_path: Path) -> None:

@@ -51,11 +51,13 @@ Either answer is publishable as a careful empirical result. If Gate 1 condition 
 | Split-CIFAR-100 | 10 | 10 | 5,000 | 5 | 700 (140 per epoch) |
 
 - **Batches.** Each optimizer step uses **32 current-task samples**, plus **32 replay samples** from task 2 on, for methods that replay. The last partial batch of each epoch is dropped, so steps per task = ⌊training images / 32⌋ × epochs, as `tests/test_config.py` assumes.
+- **Replay batches.** Exemplars are drawn without replacement from the whole buffer, which from epoch 2 on also holds current-task samples. The loss is the mean cross-entropy over the joined batch.
+- **Joint training** sees all tasks in one shuffled stream, for the same total number of optimizer steps as a sequential method. It has no task sequence, so only ACC is defined for it.
 - **Splits.** Every method trains on the same 90% of each task's training data. The other 10% is that task's validation slice, used only by the controller, for tuning, and as the source of the calibration set (§4.5).
 - **Augmentation.** CIFAR uses random crop (pad 4) and horizontal flip, applied to replayed samples too. MNIST has no augmentation. This is the same for every method.
-- **Optimizer.** SGD, momentum 0.9, **constant learning rate within each task** (no scheduler). Learning rate and weight decay are tuned per method (§3.5).
+- **Optimizer.** SGD, momentum 0.9, **constant learning rate within each task** (no scheduler). One optimizer serves the whole stream, so momentum carries over task boundaries; each new head joins it as a new parameter group. Learning rate and weight decay are tuned per method (§3.5).
 - **Scenarios.** **Class-incremental** (one expanding head, no task ID at test time) is gated. **Task-incremental** (task ID given, multi-head) is reported alongside.
-- **Seeds.** A seed fixes both the class-to-task assignment and the initialization, so every method sees the same streams and results are **paired by seed**.
+- **Seeds.** A seed fixes the class-to-task assignment, the splits, the batch order, the augmentation of current-task batches and every weight initialization, so every method sees the same streams and results are **paired by seed**.
   - Gate comparisons use seeds 0–9.
   - All other runs use seeds 0–4.
   - The gate seed count may be raised, never lowered, after the Month 2 pilot measures the variance of paired differences.
@@ -213,7 +215,7 @@ One component serves every consumer of uncertainty: the uncertainty trigger vari
 - **Checkpoints** store an *architecture manifest* (blocks per stage) next to the `state_dict`. To load, rebuild from the manifest first, then call `load_state_dict`. Load with `torch.load(..., weights_only=True)` or use safetensors.
 - **Logging**: one JSONL event log per run (checks with all signal values, growth events, task boundaries, metrics), plus an optional W&B mirror.
 - **Config**: a Hydra tree under `configs/`: `model/`, `growth/`, `cl_method/`, `optimizer/`, `benchmark/`, plus `seed` and `scenario`. Each value lives in exactly one place. For example, the replay size is `benchmark.replay_buffer_size`, and `cl_method` interpolates it.
-- **Required unit tests** (CI). These are to be written with the code; only #7 exists today.
+- **Required unit tests** (CI). These are written with the code; #5 (for the Month 1 harness) and #7 exist today.
   1. Output is identical (to within `1e-6`) before and after `grow()`, in both train and eval mode.
   2. New parameters appear in the optimizer after growth.
   3. The EWC penalty is exactly 0 for parameters created after the last snapshot.
