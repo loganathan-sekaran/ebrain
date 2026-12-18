@@ -122,7 +122,7 @@ class ResidualAdapter(nn.Module):
 
 ### 3.2 Horizon 2: Grounded Concepts + Agency (Developmental Phases 1–2)
 
-H2 puts the H1 substrate inside an interactive environment where difficulty rises, and tests growth again there. It starts only after Gate 1 passes, and after the H2 spec ([15](15-horizon-2-spec.md)) is complete and the Gate 2 split is frozen (TRK-19, TRK-27, [PLAN §7](PLAN.md#7-next-steps)). The interface, level sequence, curriculum and world model are fixed in doc 15; this section covers how to build them.
+H2 puts the H1 substrate inside an interactive environment where difficulty rises, and tests growth again there. It starts only after a Gate 1 verdict that allows it ([PLAN §6.1](PLAN.md#61-adaptation-triggers)), and after the H2 spec ([15](15-horizon-2-spec.md)) is complete and the Gate 2 split is frozen (TRK-19, TRK-27, [PLAN §7](PLAN.md#7-next-steps)). The interface, level sequence, curriculum and world model are fixed in doc 15; this section covers how to build them.
 
 **Environments**
 - **MiniGrid and BabyAI** through the maintained `gymnasium` and `minigrid` packages. The old `gym` / `gym_minigrid` packages and the 4-tuple `step` API are not used.
@@ -247,7 +247,7 @@ Sizes are approximate. Storage and compute budgets are in [PLAN §4](PLAN.md#4-b
 | H2 | MiniGrid / BabyAI | Procedural; no download | Agent training and held-out compositions | Apache-2.0 (`minigrid` package) |
 | H2 | Agency environment with independent movers | Procedural; no download | Agency detection with counterfactual labels | Ours (Apache-2.0) |
 | H2 | BabyAI bot demonstrations (optional) | Generated locally; size set by the H2 spec | Imitation pretraining for agent and control alike | Generated from Apache-2.0 code |
-| H3 | SmolLM2-360M-Instruct or SmolLM2-1.7B-Instruct (pilot decides) | ~0.7 GB or ~3.4 GB (bf16) | Frozen language scaffold | Apache-2.0 |
+| H3 | SmolLM2 Instruct: 135M, 360M or 1.7B (pilot decides) | ~0.3, ~0.7 or ~3.4 GB (bf16) | Frozen language scaffold | Apache-2.0 |
 | H3 | GSM8K | ~7.5k train, ~1.3k test problems | Deliberation (program-aided) | MIT |
 | H3 | ARC-AGI-1 | 400 training + 400 public eval tasks | Tracked, not gated | Apache-2.0 |
 | H3 | ToMi / Hi-ToM-style generators | Generated; thousands of stories | Held-out ToM evaluation | Research releases; check each, some are non-commercial |

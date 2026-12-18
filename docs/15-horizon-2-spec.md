@@ -26,7 +26,7 @@ H1 tests growth on Split-CIFAR, where the tasks are exchangeable: no task is har
 | Missions | The frozen CLIP ViT-B/32 **text** encoder, conditioning the observation encoder through FiLM layers (Perez et al. 2018), as in the BabyAI baselines | Language is never trained from scratch ([PLAN.md §5](PLAN.md#5-decisions-on-record), D-03) |
 | Actions | MiniGrid's 7 discrete actions | — |
 | Policy | Encoder → FiLM → recurrent core (GRU) → policy head + value head. The recurrent state is H2's working memory. | — |
-| Learner | **Imitation** (behavioural cloning) from demonstrations by the BabyAI bot that ships with `minigrid`. An optional PPO fine-tune uses the environment reward plus the intrinsic reward in §5. | Imitation is sample-efficient enough for the budget, and gives a loss that the growth signals can use |
+| Learner | **Imitation** (behavioural cloning) from demonstrations by the BabyAI bot that ships with `minigrid` (`minigrid.utils.baby_ai_bot.BabyAIBot`). An optional PPO fine-tune uses the environment reward plus the intrinsic reward in §5. | Imitation is sample-efficient enough for the budget, and gives a loss that the growth signals can use |
 | Continual learning for policies | **Progress & Compress** (Schwarz et al. 2018) with online EWC on the knowledge base, plus **CLEAR-style replay** (Rolnick et al. 2019): stored trajectories replayed with a behavioural-cloning loss | The H1 methods do not apply to a policy as they stand |
 | Task boundaries | **Given** in the gated stream (the level ID is known at training time). A boundary-free variant is reported. | Same as H1, so the two horizons compare |
 | Consolidation | Through the Consolidation Scheduler. In the gated stream, the compress step and the EWC snapshot run at each level boundary. Under the learning-progress sampler (§4), which has no boundaries, they run every N environment steps, with N fixed by the pilot. Every arm compared at a gate, the matched controls included, uses the same consolidation schedule. | Progress & Compress needs a trigger even when levels are interleaved |
@@ -36,18 +36,18 @@ H1 tests growth on Split-CIFAR, where the tasks are exchangeable: no task is har
 
 ## 3. Level Sequence and Continual Learning
 
-**Gated stream.** A fixed sequence of BabyAI levels in increasing difficulty, each with an equal environment-step budget and **no exit thresholds**. The candidate sequence, to be confirmed by the pilot and frozen with the split:
+**Gated stream.** A fixed sequence of BabyAI levels in increasing difficulty, each with an equal environment-step budget and **no exit thresholds**. The candidate sequence, to be confirmed by the pilot and frozen with the split. All eight IDs exist in `minigrid` 3.3.0, and its `BabyAIBot` solves them:
 
-| # | Level | New demand |
+| # | Level (`BabyAI-…`) | New demand |
 |---|---|---|
-| 1 | GoToRedBallGrey | Reach one fixed target, grey distractors |
-| 2 | GoToRedBall | Coloured distractors |
-| 3 | GoToLocal | Any colour and object type, one room |
-| 4 | PickupLoc | Pick up, with location words |
-| 5 | PutNextLocal | Two-object relation |
-| 6 | GoTo | Multi-room navigation |
-| 7 | Open | Doors |
-| 8 | Unlock | Keys and locked doors |
+| 1 | GoToRedBallGrey-v0 | Reach one fixed target, grey distractors |
+| 2 | GoToRedBall-v0 | Coloured distractors |
+| 3 | GoToLocal-v0 | Any colour and object type, one room |
+| 4 | PickupLoc-v0 | Pick up, with location words |
+| 5 | PutNextLocal-v0 | Two-object relation |
+| 6 | GoTo-v0 | Multi-room navigation |
+| 7 | Open-v0 | Doors |
+| 8 | Unlock-v1 | Keys and locked doors |
 
 **Metrics.** The same definitions as [14 §3.2](14-horizon-1-spec.md#32-metrics), with success rate in place of accuracy: R_{j,i} is the success rate on level i after training through level j. ACC, BWT, forgetting and learning accuracy follow. Also reported: held-out composition success, environment steps, FLOPs, memory in bytes, and the calibration metrics from the uncertainty service.
 
@@ -59,7 +59,7 @@ H1 tests growth on Split-CIFAR, where the tasks are exchangeable: no task is har
 | Underfit against earlier tasks | Success-rate EMA below α times the mean final success of earlier levels |
 | Replay interference | Rising behavioural-cloning loss on replayed trajectories from earlier levels |
 
-**Which growth.** If Gate 1 passed, growth uses the H1 trigger with the signals above. If Gate 1 dropped the controller claim, it uses the fallback schedule from [PLAN.md §6.1](PLAN.md#61-adaptation-triggers), for example one event at each level boundary. If that fallback is boundary growth, the boundary control below is the method itself and is not run separately.
+**Which growth.** On a Go at Gate 1, growth uses the H1 trigger with the signals above. On a Go without the controller claim ([PLAN.md §6.1](PLAN.md#61-adaptation-triggers)), it uses boundary growth, one event at each level boundary until the cap. The boundary control below is then the method itself and is not run separately.
 
 **Growth unit.** A zero-initialized residual block in the symbolic-observation encoder, and a zero-initialized residual MLP block before the policy head. Both are function-preserving at insertion, as in [14 §4.1](14-horizon-1-spec.md#41-growth-unit-zero-initialized-residual-block).
 

@@ -38,7 +38,7 @@ h1 = [
 # Horizon 2: grounded environments
 h2 = [
     "gymnasium>=1.0",
-    "minigrid>=2.4",
+    "minigrid>=3.0",
 ]
 tracking = [
     "wandb>=0.17",

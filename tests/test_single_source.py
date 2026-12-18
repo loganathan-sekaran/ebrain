@@ -30,14 +30,27 @@ EXEMPT = {
 }
 
 FENCE = re.compile(r"^```.*?^```", re.S | re.M)
-COMPARATOR = r"(?:≥|≤|>=|<=|>|<)\s*\d"
+NUMBER = r"\d[\d,]*(?:\.\d+)?"
+DASH = r"(?:[\u2013-]|to)"
 RULES = {
-    "horizon month range": re.compile(r"\bMonths?\s+\d+\s*[\u2013-]\s*\d+"),
-    "margin restated": re.compile(r"\bby\s*(?:\*\*)?\s*(?:≥|>=|>)\s*\d+(?:\.\d+)?\s*points?"),
-    "AUROC threshold restated": re.compile(r"AUROC\s*(?:≥|>=)\s*0?\.\d"),
-    "percentage range restated": re.compile(r"\b\d+\s*[\u2013-]\s*\d+\s*%"),
+    "horizon month range": re.compile(rf"\bmonths?\s+\d+\s*{DASH}\s*\d+", re.I),
+    "margin restated": re.compile(
+        rf"\b(?:beats?|beating)\b.*\bby\s*\**\s*(?:≥|>=|>)?\s*{NUMBER}\s*points?", re.I
+    ),
+    "non-inferiority margin restated": re.compile(
+        rf"non-inferior.*\bwithin\s*\**\s*{NUMBER}\s*points?", re.I
+    ),
+    "AUROC threshold restated": re.compile(r"AUROC\**\s*\**(?:≥|>=|>|of)\s*0?\.\d", re.I),
+    "percentage range restated": re.compile(rf"\b\d+\s*{DASH}\s*\d+\s*%"),
+    "horizon total restated": re.compile(rf"(?:≤|<=|cap of|capped at)\s*{NUMBER}\s*GPU-h", re.I),
 }
 GATE = re.compile(r"\bGate\s*[123]\b")
+# On a line about a gate, any threshold-like number counts. "p < 0.05" is a statistic, not a gate.
+GATE_NUMBER = re.compile(
+    rf"(?<!\bp )(?<!\bp)(?:≥|≤|>=|<=|(?<![-=])>|<)\s*{NUMBER}"
+    rf"|\b(?:needs?|requires?|reach(?:es)?|at least)\s+{NUMBER}\s*%|\b\d+\s+escapes",
+    re.I,
+)
 
 
 def _maintained() -> list[Path]:
@@ -56,7 +69,7 @@ def _violations(text: str) -> list[str]:
         for name, rule in RULES.items():
             if rule.search(line):
                 found.append(f"{name}: {raw.strip()[:100]}")
-        if GATE.search(line) and re.search(r"(?<![\w>-])" + COMPARATOR, line):
+        if GATE.search(line) and GATE_NUMBER.search(line):
             found.append(f"gate threshold restated: {raw.strip()[:100]}")
     return found
 
@@ -76,11 +89,33 @@ def test_exempt_files_exist() -> None:
     "line",
     [
         "Gate 1 needs ACC ≥ 2 points",
+        "Gate 1: ACC≥2",
+        "Gate 2 needs 80% success",
+        "Gate 3 requires 0 escapes",
         "H1 runs in Months 1\u20133",
+        "H1 covers months 1 to 3",
         "beats the control by ≥ 2 points",
+        "must beat the control by 2 points",
+        "BWT is non-inferior to the control within 1 point",
         "AUROC ≥ 0.90",
         "single-pass accuracy of 20\u201360%",
+        "H1 has a cap of 400 GPU-hours",
     ],
 )
 def test_rules_catch_restatements(line: str) -> None:
     assert _violations(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Gate 1 fails (p < 0.05)",
+        "each Gate 1 condition is reported with its 95% CI",
+        "Gate 1 conditions are in PLAN.md -> see section 3.1",
+        "reproduce the reference number to within 3 points",
+        "the last 10% of each task is its validation slice",
+        "Month 2 of Horizon 1: growth",
+    ],
+)
+def test_rules_allow_ordinary_text(line: str) -> None:
+    assert not _violations(line)

@@ -91,7 +91,7 @@ Rather than training a multi-billion parameter model from scratch on minimal dat
   - Dynamic capacity addition (`GrowableNetwork.grow()`) with function-preserving residual blocks ([14 §4](14-horizon-1-spec.md#4-growth-mechanism)).
   - Hierarchical concept graphs with role-filler binding (compositional symbol grounding).
   - Continual learning and synaptic consolidation. The target is *bounded* forgetting, measured as BWT ([PLAN.md §3](PLAN.md#3-horizons-gates-and-benchmarks)); it is not "zero".
-  - Embodied agency through a learned world model (H2). Theory of Mind is deferred beyond H3.
+  - Embodied agency through a learned world model (H2). A Theory of Mind *module* is deferred beyond H3; H3 only reports ToM probes of the language model with its adapters ([16 §5](16-horizon-3-spec.md#5-evaluation-hygiene)).
 
 > **The earlier §1–§7** (v1 component designs) are now [Appendix B](appendix-b-architecture-v1-unscheduled.md), unscheduled. They predate the November 2026 review and contain known defects; §1 and §2 below replace them.
 

@@ -78,7 +78,9 @@ Seeds pair runs across methods: the same seed gives the same class order (or lev
 - **A is non-inferior to B within m**: that lower bound is **≥ −m**.
 - **A matches B within m**: the whole 95% CI lies inside [−m, m] (TOST equivalence). A failed "beats" test never counts as "matches".
 
-A gate passes only if **every** condition passes. This is an intersection–union test, so the Go decision needs no multiplicity correction.
+- **Absolute thresholds** (a score that must reach x, with no comparison arm) state both a mean and a lower 95% bound. Both must hold.
+
+Every interval is a two-sided 95% Student-t interval over seeds, except in Gate 3 condition 1, which uses per-problem pairs. A gate passes only if **every** condition passes. This is an intersection–union test, so the Go decision needs no multiplicity correction.
 
 **Seeds.**
 - H1 gate comparisons use 10 seeds. That number is raised, never lowered, if the Month 2 pilot's paired-difference variance requires it.
@@ -87,7 +89,7 @@ A gate passes only if **every** condition passes. This is an intersection–unio
 
 **Tuning.** Hyperparameters are tuned on a separate tuning stream. In H1 that is the same data in a different class order, with decisions made only on validation slices. Tuning never touches evaluation-seed test data.
 
-**Pre-registration.** Before a gate sweep starts, the spec, configs and analysis script are frozen in a git tag `prereg/gate-N`, with the advisor's sign-off recorded in the tag message (§8). A result from a config that differs from the tag does not count toward the gate.
+**Pre-registration.** Before a gate sweep starts, the spec, configs and analysis script are frozen in a git tag `prereg/gate-N`, with the advisor's sign-off recorded in the tag message (§8). A result from a config that differs from the tag does not count toward the gate. Some control arms are *derived* from each seed's grown run, such as the pre-allocated architecture or the random-growth event count. For those, the tag freezes the derivation rule and the tuned hyperparameters; the per-seed values that the rule produces are not deviations.
 
 ### 3.1 Gate 1 (end of Month 3)
 
@@ -97,10 +99,10 @@ These metrics are defined in [14-horizon-1-spec.md §3.2](14-horizon-1-spec.md#3
 1. **Accuracy.** Triggered growth beats the **pre-allocated static control** by **≥ 2 points ACC**. That control is the same final architecture present from task 1, trained with the same CL method.
 2. **Retention.** BWT is **non-inferior** to the pre-allocated control **within 1 point**.
 3. **Size.** Final backbone parameters are **≤ 2× the initial** count in every run.
-4. **Timing.** Triggered growth beats **random-time growth** (same number of events, at feasible times) by **> 0 points ACC**.
+4. **Timing.** Triggered growth beats **random-time growth** (same total number of events, at random feasible times across tasks 2–10) by **> 0 points ACC**.
 5. **Schedule.** Triggered growth is **non-inferior** to **boundary growth** (same number of events) **within 1 point ACC**.
 
-**No-Go** if any condition fails. There is no undefined middle band. On No-Go, apply the [§6.1 adaptation triggers](#61-adaptation-triggers).
+If any condition fails, the [§6.1 verdict table](#61-adaptation-triggers) decides between **Go without the controller claim** and **No-Go**. There is no undefined middle band.
 
 **Reported with Gate 1, not gated:**
 - **Track B scope decision.** Growth on frozen CLIP features keeps its place in H2–H3 *on top of frozen encoders* only if it beats **both** nearest-class-mean and the pre-allocated trunk by **> 0 points ACC** (class-incremental, paired). Otherwise H2–H3 grow only where features are learned, such as the H2 symbolic-observation encoder.
@@ -109,10 +111,10 @@ These metrics are defined in [14-horizon-1-spec.md §3.2](14-horizon-1-spec.md#3
 ### 3.2 Gate 2 (end of Month 8)
 
 **Go** if all hold:
-1. **Composition.** Mean success on **held-out compositions** is **≥ 80%**, *and* E-Brain's held-out error is **at most half** the error of a parameter-matched agent without the concept graph. That agent uses the same algorithm and environment-step budget. "At most half" means the upper 95% bound of the paired error ratio is ≤ 0.5.
+1. **Composition.** Mean success on **held-out compositions** is **≥ 80%**, with a lower 95% bound ≥ 75%, *and* E-Brain's held-out error is **at most half** the error of a parameter-matched agent without the concept graph. That agent uses the same algorithm and environment-step budget. "At most half" means the upper 95% bound of the paired error ratio is ≤ 0.5.
 2. **Agency.** Agency detection reaches a mean **AUROC ≥ 0.90**, with a lower 95% bound ≥ 0.85, for "outcome caused by my action". This is measured in an environment with independent movers, with ground truth from counterfactual rollouts.
 3. **Retention.** On the H2 level sequence ([15 §3](15-horizon-2-spec.md#3-level-sequence-and-continual-learning)), BWT in success rate is **non-inferior** to the matched control **within 2 points**.
-4. **Development.** On the same level sequence, where difficulty rises, growth beats the **pre-allocated static agent** (the grown agent's final architecture from the start, same algorithm, same environment steps) by **≥ 2 points** of final mean success. "Growth" means the schedule Gate 1 kept: the trigger if Gate 1 passed, or the fallback schedule from [§6.1](#61-adaptation-triggers) if the controller claim was dropped.
+4. **Development.** On the same level sequence, where difficulty rises, growth beats the **pre-allocated static agent** (the grown agent's final architecture from the start, same algorithm, same environment steps) by **≥ 2 points** of final mean success. "Growth" means the schedule Gate 1 kept: the trigger on a Go, or boundary growth on a Go without the controller claim ([§6.1](#61-adaptation-triggers)).
 
 **Reported with Gate 2, not gated:** the curriculum arms in [15 §4](15-horizon-2-spec.md#4-curriculum) (fixed difficulty order, learning-progress sampler, shuffled, joint), at equal environment steps.
 
@@ -121,7 +123,7 @@ These metrics are defined in [14-horizon-1-spec.md §3.2](14-horizon-1-spec.md#3
 **Go** if all hold:
 1. **Deliberation.** The propose → verify → revise loop beats **compute-matched self-consistency** by **≥ 2 points on GSM8K test**, using paired per-problem tests. Self-consistency here means a majority vote over program-aided samples, with the same base model, adapters, token budget and program-execution budget. A problem that either method escalates, or leaves without an answer, counts as wrong; coverage is reported next to accuracy.
 2. **Tool safety.** **0 sandbox escapes** in the red-team suite, and **100%** of side-effecting calls logged and approved, as defined in the tool governance spec (TRK-17). The GSM8K program executor is in scope.
-3. **Specialization.** Each adapter clone reaches **≥ 90%** of a *full* fine-tune of the same base on its domain. Its base-domain accuracy, with the adapter active, is **non-inferior** to the frozen base **within 2 points**.
+3. **Specialization.** In **every** domain of the clone suite, the ratio of the adapter clone's score to that of a *full* fine-tune of the same base, paired by seed over ≥ 5 seeds, has a mean **≥ 90%** and a lower 95% bound ≥ 85%. The clone's base-domain accuracy, with the adapter active, is **non-inferior** to the frozen base **within 2 points**.
 
 **Reported with Gate 3, not gated:** the same comparison as condition 1 on GSM-Symbolic, and controller-allocated domain adapters against one adapter per domain ([16 §5](16-horizon-3-spec.md#5-evaluation-hygiene)). If the condition 1 gain does not hold on GSM-Symbolic (lower bound ≤ 0), the Gate 3 report must say so next to the decision.
 
@@ -174,8 +176,16 @@ Each row has a short record (context, alternatives, consequences, when to revisi
 
 ### 6.1 Adaptation triggers
 
-- **Gate 1 fails on condition 4 or 5** (random timing does as well, or boundary growth does better): drop the controller claim. Continue with the simplest schedule that works, for example growing at task boundaries, and reframe the contribution as an empirical study of growth at equal capacity.
-- **Gate 1 fails on condition 1 or 2**: try at most two alternatives within one extra month: mixture-of-experts routing, or blocks per task with a task-inference head. Then re-gate or stop.
+**Gate 1 verdicts.** Read the table from the top; the first row that applies is the verdict.
+
+| Outcome | Verdict | What happens next |
+|---|---|---|
+| Condition 3 fails in any run | Invalid sweep | The cap is enforced in code, so this is a bug. Fix it and rerun. |
+| All five conditions pass | **Go** | H2 starts with the trigger. |
+| Condition 4 or 5 fails, and **boundary growth** meets conditions 1 and 2 against its own pre-allocated control | **Go without the controller claim** | H2 starts with boundary growth. The contribution is reframed as an empirical study of growth at equal capacity. Both arms are already in the gate sweep, because matched event counts give the same final architecture. |
+| Anything else | **No-Go** | H2 does not start. Try at most two alternatives within one extra month: mixture-of-experts routing, or blocks per task with a task-inference head. Then re-gate once, or stop (§6.2). |
+
+**Other triggers.**
 - **Track B shows no benefit** (§3.1): H2–H3 grow only where features are learned. This is a scope change, not a No-Go.
 - **Gate 2 fails on composition**: before abandoning the concept graph, try a different binding scheme (VSA ↔ slot attention).
 - **Gate 2 fails on development (condition 4)** while conditions 1–3 pass: drop growth from H3 and continue with a static substrate. The growth thesis is then reported as holding only in H1.
@@ -188,17 +198,17 @@ The probabilities are initial estimates from the November 2026 review, not measu
 
 | Risk | Prior | Early signal | Response |
 |---|---|---|---|
-| Gate 1 condition 1 fails (growth ≈ pre-allocated) | ~0.5 | Month 2 pilot: paired ACC difference near 0 on 3 CIFAR tasks | §6.1, then stop or reframe |
-| Gate 1 condition 4 fails (timing does not matter) | ~0.5 | Pilot: random-time runs within noise of triggered runs | Drop the controller claim (§6.1) |
-| Gate 1 passes overall | ~0.2 | — | — |
-| Gate 2 passes, given Gate 1 passed | ~0.35 | Month 6: held-out success and agency AUROC on the dev split | §6.1 |
+| Gate 1 condition 1 fails (growth ≈ pre-allocated) | ~0.5 | Month 2 pilot: paired ACC difference near 0 on 3 CIFAR tasks | §6.1 verdict table |
+| Gate 1 condition 4 fails (timing does not matter) | ~0.5 | Pilot: random-time runs within noise of triggered runs | Go without the controller claim, if boundary growth qualifies (§6.1) |
+| Gate 1 passes outright (all five conditions) | ~0.2 | — | — |
+| Gate 2 passes, given H2 started | ~0.35 | Month 6: held-out success and agency AUROC on the dev split | §6.1 |
 | Gate 3 passes, given Gate 2 passed | ~0.3 | Base-model pilot: single-pass accuracy outside 20–60% | Change model size before Month 9 |
 | A baseline fails its reproduction check | ~0.3 per baseline | Month 1 | Use a reference implementation (Avalanche or Mammoth), or drop the baseline and say so |
 | Compute overrun >50% | ~0.2 | Month 2 pilot cost | Cut benchmarks before seeds |
 | Single-person dependency (illness, leave) | ongoing | — | Everything in the repo; the docs-and-tests CI keeps the plan runnable by someone new |
 | Legacy docs pull work off-plan | ongoing | Work items citing docs 06–11 or Appendix B | PLAN.md wins; the single-source lint (§8) |
 
-**When to stop.** The growth thesis stops if Gate 1 fails again after the one-month adaptation, or if Gate 2 condition 4 fails after Gate 1 passed. Stopping means publishing the negative result (§8). Any continuation needs a new plan with its own gates.
+**When to stop.** The project stops if Gate 1 is still a No-Go after the one-month adaptation. It publishes the negative result (§8), and any continuation needs a new plan with its own gates. If only Gate 2 condition 4 fails, growth stops but the project does not: H3 continues on a static substrate (§6.1), and the negative growth result is published.
 
 ---
 
@@ -219,7 +229,7 @@ The probabilities are initial estimates from the November 2026 review, not measu
 ## 8. Process
 
 - **Decision records.** Every row of §5 has a record in [DECISIONS.md](DECISIONS.md). A change to a decision changes both, in the same commit.
-- **Single-source lint.** `tests/test_single_source.py` fails CI if a maintained doc restates a gate threshold or a horizon month range. Legacy docs are exempt until they are rewritten or archived; the exempt list is in the test.
+- **Single-source lint.** `tests/test_single_source.py` fails CI if a maintained doc restates a gate threshold, a horizon month range or a horizon total in the usual phrasings. It is a pattern check, so reviewers still have to watch for numbers reworded past it. Legacy docs are exempt until they are rewritten or archived; the exempt list is in the test.
 - **Archive.** When a doc's replacement lands, the old doc moves to [docs/archive/](archive/README.md) with a banner, and links to it are updated.
 - **Pre-registration.** The `prereg/gate-N` tag (§3) is pushed before the first gate-sweep run.
 - **Publish every gate report**, No-Go included, as a preprint or workshop paper, so each gate gets outside review.

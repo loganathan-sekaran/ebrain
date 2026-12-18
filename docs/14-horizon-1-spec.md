@@ -32,8 +32,12 @@ Either answer is publishable as a careful empirical result. If Gate 1 condition 
 
 | Track | Backbone | Trainable | Growth unit | Purpose |
 |---|---|---|---|---|
-| **A: from scratch** (gated) | Reduced ResNet-18 (nf = 20, widths 20/40/80/160, ≈1.09M parameters), with a dropout layer (p = 0.1) before the head in **every** method | Everything | Residual BasicBlock (§4.1) | Tests the growth claim without help from pretraining |
+| **A: from scratch** (gated) | Reduced ResNet-18 (nf = 20, widths 20/40/80/160, 1,093,140 parameters on CIFAR; layout below), with a dropout layer (p = 0.1) before the head in **every** method | Everything | Residual BasicBlock (§4.1) | Tests the growth claim without help from pretraining |
 | **B: frozen features** (reported, not gated) | CLIP ViT-B/32 image encoder, frozen (512-d features, precomputed) | MLP trunk 512→512→512 (≈525k) + head | Residual MLP block, hidden 128 (≈133k) | Tests whether growth helps on top of a frozen scaffold, the regime H2–H3 use. It is compared against **nearest-class-mean (NCM) on the same features**, a strong baseline that cannot forget, and against the pre-allocated trunk. The result decides whether H2–H3 grow on top of frozen encoders, by the rule in [PLAN.md §3.1](PLAN.md#31-gate-1-end-of-month-3). |
+
+**Track A layout.** A 3×3 stride-1 stem with no max-pool, then four stages of two BasicBlocks, with stride 2 at the start of stages 2–4, then global average pooling. Convolutions have no bias. Where the shape changes, the shortcut is a 1×1 convolution plus BatchNorm. Split-MNIST uses the same network with a 1-channel stem on 28×28 images.
+
+**Track B layout.** The trunk counts as one stage, with `max_blocks_per_stage` set to 3 for this track.
 
 ---
 
@@ -73,7 +77,7 @@ R_{j,i} is test accuracy on task i after training through task j (class-incremen
 | Learning accuracy (plasticity) | (1/T) Σᵢ R_{i,i}, also plotted per task i to show whether plasticity decays along the stream | Riemer et al. 2019 |
 | FWT_ST | (1/(T−1)) Σ_{i>1} (R_{i,i} − S_i), task-incremental only. This deliberately uses a single-task reference. GEM's FWT compares against a *randomly initialized, untrained* model instead. | — |
 | Params | Backbone + grown units at the end of the stream (head excluded) | — |
-| Memory | Total bytes: parameters + CL state (Fisher, θ*, logits stored by DER++) + exemplars (uint8). Reported for every method, following MEMO's equal-memory argument. | MEMO (Zhou et al. 2023) |
+| Memory | Total bytes: parameters + CL state (Fisher, θ*, logits stored by DER++) + exemplars (uint8) + calibration set (§4.5). Reported for every method, following MEMO's equal-memory argument. | MEMO (Zhou et al. 2023) |
 | Compute | Training GPU-hours; inference FLOPs per sample | — |
 | Calibration | From the uncertainty service (§4.5), on the class-incremental test set of all tasks seen so far, after every task: **ECE** (15 equal-width bins, after temperature scaling fit on the calibration set, §4.5), **misclassification AUROC** (maximum softmax probability as the score), and **AURC** (area under the risk–coverage curve). Also on the validation slice just before and just after each growth event. | Guo et al. 2017; Hendrycks & Gimpel 2017; Geifman et al. 2019 (AURC) |
 | Growth log | Events, steps and stages, and the trigger signal values at each check | — |
@@ -112,7 +116,7 @@ The main results table covers both tracks and both scenarios. Ablations run only
 | Width-matched static | Architecture shape |
 | Growth, no EWC | EWC contribution |
 | Growth, no replay | Replay contribution |
-| **Random-time growth**: the same number of events per task as the full run with the same seed, at times drawn uniformly from that task's *feasible* decision checks (after warm-up, outside cooldown). Three draws per seed, averaged per seed. | Trigger timing (Gate 1 condition 4) |
+| **Random-time growth**: the same **total** number of events as the full run with the same seed, at times drawn uniformly from the *feasible* decision checks of **all tasks 2–10** (after warm-up, outside cooldown, at most `max_events_per_task` per task). Three draws per seed, averaged per seed. The total is matched, not the count per task: three events already use 95% of the parameter budget, so a triggered run is often full by task 3, and matching per task would only shift events by a few hundred steps. | Trigger timing: both which tasks and when within them (Gate 1 condition 4) |
 | **Boundary growth**: the same total number of events as the full run with the same seed, one per task boundary, spread as evenly as possible over tasks 2–10 | Trigger vs fixed schedule (Gate 1 condition 5) |
 | Underfit-only trigger (no interference term) | Value of the interference signal |
 | Uncertainty trigger (§4.2) | Choice of trigger signal |
@@ -158,14 +162,17 @@ Signals, computed at every check:
 val_ema       EMA of current-task validation loss (10% slice)
 rel           (val_ema[t−W] − val_ema[t]) / val_ema[t−W]
 plateau       0 ≤ rel < δ                                            δ = 0.01   (rising loss is NOT a plateau)
-underfit      acc_ema < α · mean(final acc_ema of previous tasks)    α = 0.95   (acc on the current-task part of training batches, full head)
-interference  replay_ema[t] > (1 + ρ) · replay_ema[first check of this task]    ρ = 0.10   (loss on replay batches already drawn; no extra data)
+underfit      acc_ema < α · mean(final acc_ema of previous tasks)    α = 0.95   (current-task part of training batches, logits restricted to the task's own classes)
+interference  replay_ema[t] > (1 + ρ) · mean(replay_ema over the warm-up checks)    ρ = 0.10   (loss on the earlier-task samples in replay batches already drawn)
 feasible      after warm-up ∧ outside cooldown ∧ events_this_task < 2 ∧ some stage qualifies (§4.1)
 
 grow          feasible ∧ plateau ∧ (underfit ∨ interference)
 ```
 
-- **Underfit-only variant**: `grow = feasible ∧ plateau ∧ underfit`.
+- **Underfit is head-size neutral.** Accuracy is measured over the task's own classes only, so every task is scored on a problem of the same size. With the full head, later tasks would choose among more classes than the earlier tasks they are compared with.
+- **Interference looks at old tasks only.** From epoch 2 on, the reservoir also returns current-task samples. Their falling loss would hide interference, so they are left out of the signal.
+- **Warm-up boundary.** A check is feasible from the first step at or past 20% of the task, so a check exactly at 20% counts.
+- **Underfit-only variant**: `grow = feasible ∧ plateau ∧ underfit`. This is also the trigger of the "Growth, no replay" ablation, which has no replay loss to measure.
 - **Uncertainty variant**: replaces `(underfit ∨ interference)` with `H̄ > τ_H`. Here H̄ is the mean predictive entropy from the uncertainty service (§4.5) on the current-task validation slice. τ_H is set on the tuning stream as the 90th percentile of per-check H̄.
 - **Boundary spikes.** A loss spike at a task boundary cannot trigger growth: the EMA resets, decisions wait for the warm-up, and rising loss fails `plateau`.
 
