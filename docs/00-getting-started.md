@@ -136,11 +136,11 @@ This mirrors [14 §5](14-horizon-1-spec.md#5-implementation-constraints) and [14
   7. Trigger schedule feasible on every benchmark (already in `tests/test_config.py`).
   8. Calibration metrics match hand-computed values; temperature scaling never changes the predicted class.
 - [ ] Pilot on Split-MNIST and on a few CIFAR tasks. Feed the measured per-run cost back into [14 §6](14-horizon-1-spec.md#6-compute-budget), and the measured variance of paired differences into the gate seed count.
-- [ ] Controller thresholds tuned on the tuning stream, then frozen with the configs and tagged `prereg/gate-1`, with the advisor's sign-off ([PLAN.md §3](PLAN.md#decision-rule-all-gates)).
+- [ ] All hyperparameters tuned on the tuning stream ([14 §3.5](14-horizon-1-spec.md#35-tuning)), controller thresholds included, then frozen with the configs and tagged `prereg/gate-1`, with the advisor's sign-off ([PLAN.md §3](PLAN.md#decision-rule-all-gates)).
 
 ### Month 3 of Horizon 1: sweep and gate (TRK-12)
 
-- [ ] Hyperparameters tuned on the tuning stream only.
+- [ ] No tuning: every arm runs with the configs frozen in `prereg/gate-1`.
 - [ ] Grown runs first. Then the pre-allocated and width-matched controls from their final architectures, then the plasticity baselines, random-time and boundary controls.
 - [ ] Full sweep: the main table on both tracks and both scenarios, plus the ablations (including the replay-budget sweep) in [14 §3.4](14-horizon-1-spec.md#34-ablations-track-a-class-incremental-split-cifar-100) (Track A, class-incremental).
 - [ ] Gate 1 report written from the template in [14 §8](14-horizon-1-spec.md#8-gate-1-report-template), with the decision against the criteria in [PLAN.md §3.1](PLAN.md#31-gate-1-end-of-month-3), the Track B scope decision, and the outcome against the priors in [PLAN.md §6.2](PLAN.md#62-risk-register). The report is published, Go or No-Go.

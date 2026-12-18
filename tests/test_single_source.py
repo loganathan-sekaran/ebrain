@@ -35,6 +35,7 @@ RULES = {
     "horizon month range": re.compile(r"\bMonths?\s+\d+\s*[\u2013-]\s*\d+"),
     "margin restated": re.compile(r"\bby\s*(?:\*\*)?\s*(?:≥|>=|>)\s*\d+(?:\.\d+)?\s*points?"),
     "AUROC threshold restated": re.compile(r"AUROC\s*(?:≥|>=)\s*0?\.\d"),
+    "percentage range restated": re.compile(r"\b\d+\s*[\u2013-]\s*\d+\s*%"),
 }
 GATE = re.compile(r"\bGate\s*[123]\b")
 
@@ -78,6 +79,7 @@ def test_exempt_files_exist() -> None:
         "H1 runs in Months 1\u20133",
         "beats the control by ≥ 2 points",
         "AUROC ≥ 0.90",
+        "single-pass accuracy of 20\u201360%",
     ],
 )
 def test_rules_catch_restatements(line: str) -> None:

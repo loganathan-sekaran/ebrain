@@ -138,7 +138,7 @@ Each scheduled component has one card: what it is for, its horizon, its inputs a
 |---|---|
 | **Horizon** | H1 onward |
 | **Inputs → outputs** | Parameters and stored exemplars or trajectories → a penalty term and replay batches |
-| **Trained by** | Not trained. Online EWC (H1), Progress & Compress with CLEAR-style replay (H2). Consolidation happens at task boundaries, and never rescales weights. |
+| **Trained by** | Not trained. Online EWC (H1), Progress & Compress with CLEAR-style replay (H2). Consolidation is triggered by training signals through the Consolidation Scheduler: task boundaries in H1 and in H2's gated stream, every N steps under H2's level sampler. It never rescales weights. |
 | **Budget** | Everything here counts toward the training-memory budget in bytes ([PLAN.md §1](PLAN.md#operating-regime)) |
 | **Evaluated by** | BWT, forgetting, memory in bytes |
 | **Spec** | [14 §3.1, §4.4](14-horizon-1-spec.md#44-online-ewc-with-growth), [15 §2](15-horizon-2-spec.md#2-interface) |

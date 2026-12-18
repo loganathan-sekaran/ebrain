@@ -43,7 +43,7 @@ The hypothesis is only meaningful under **bounded memory and bounded compute**. 
 | **Horizon 1 / 2 / 3** | Project stages with go/no-go gates. They are the only unit of *schedule*. | — |
 | **Month N** | Calendar months counted from **Month 1 = the month TRK-15 (repo hygiene) merges**. The target is December 2026. | Absolute dates in other docs |
 | **Developmental Phase 0–5** | Curriculum stages inside the model's training (see [03](03-developmental-phases.md)). They are *not* schedule units. Progress through them is driven by a learning-progress sampler, not by fixed exit thresholds ([15 §4](15-horizon-2-spec.md#4-curriculum)). | Project steps ("Phase 1: implementation") |
-| **System 1** | Parallel, unbounded substrate: perception, retrieval, batched search, read-only tools | Side-effecting actions |
+| **System 1** | Parallel substrate: perception, retrieval, batched search, read-only tools. It has no slot limit, but it runs within the per-step compute budget (§1), and its retrieval stores are reported. | Side-effecting actions; compute outside the budget |
 | **System 2** | Deliberative controller with a **bounded number of active goal slots**. A slot is one open entry in the deliberation search frontier: a sub-goal or partial program, ranked by an external verifier's value. The slot count is the frontier width: default 4, ablated over {2, 4, 7} at equal compute ([16 §3](16-horizon-3-spec.md#3-system-2-slots-as-the-search-frontier)). | Claims of "unlimited working memory" |
 | **Training memory** | Everything the learner trains from, in bytes (§1) | Inference-time retrieval stores |
 
@@ -74,6 +74,7 @@ The hypothesis is only meaningful under **bounded memory and bounded compute**. 
 Seeds pair runs across methods: the same seed gives the same class order (or level order) and initialization. So every comparison uses **per-seed paired differences** d = A − B (H3: per-problem pairs).
 
 - **A beats B by m**: the lower bound of the 95% CI of mean(d) is **≥ m**.
+- **A beats B by > 0** (no margin): that lower bound is **strictly greater than 0**. A lower bound of exactly 0 fails.
 - **A is non-inferior to B within m**: that lower bound is **≥ −m**.
 - **A matches B within m**: the whole 95% CI lies inside [−m, m] (TOST equivalence). A failed "beats" test never counts as "matches".
 
@@ -111,14 +112,14 @@ These metrics are defined in [14-horizon-1-spec.md §3.2](14-horizon-1-spec.md#3
 1. **Composition.** Mean success on **held-out compositions** is **≥ 80%**, *and* E-Brain's held-out error is **at most half** the error of a parameter-matched agent without the concept graph. That agent uses the same algorithm and environment-step budget. "At most half" means the upper 95% bound of the paired error ratio is ≤ 0.5.
 2. **Agency.** Agency detection reaches a mean **AUROC ≥ 0.90**, with a lower 95% bound ≥ 0.85, for "outcome caused by my action". This is measured in an environment with independent movers, with ground truth from counterfactual rollouts.
 3. **Retention.** On the H2 level sequence ([15 §3](15-horizon-2-spec.md#3-level-sequence-and-continual-learning)), BWT in success rate is **non-inferior** to the matched control **within 2 points**.
-4. **Development.** On the same level sequence, where difficulty rises, triggered growth beats the **pre-allocated static agent** (the grown agent's final architecture from the start, same algorithm, same environment steps) by **≥ 2 points** of final mean success.
+4. **Development.** On the same level sequence, where difficulty rises, growth beats the **pre-allocated static agent** (the grown agent's final architecture from the start, same algorithm, same environment steps) by **≥ 2 points** of final mean success. "Growth" means the schedule Gate 1 kept: the trigger if Gate 1 passed, or the fallback schedule from [§6.1](#61-adaptation-triggers) if the controller claim was dropped.
 
 **Reported with Gate 2, not gated:** the curriculum arms in [15 §4](15-horizon-2-spec.md#4-curriculum) (fixed difficulty order, learning-progress sampler, shuffled, joint), at equal environment steps.
 
 ### 3.3 Gate 3 (end of Month 14)
 
 **Go** if all hold:
-1. **Deliberation.** The propose → verify → revise loop beats **compute-matched self-consistency** by **≥ 2 points on GSM8K test**, using paired per-problem tests. Self-consistency here means a majority vote over program-aided samples, with the same base model, adapters, token budget and program-execution budget.
+1. **Deliberation.** The propose → verify → revise loop beats **compute-matched self-consistency** by **≥ 2 points on GSM8K test**, using paired per-problem tests. Self-consistency here means a majority vote over program-aided samples, with the same base model, adapters, token budget and program-execution budget. A problem that either method escalates, or leaves without an answer, counts as wrong; coverage is reported next to accuracy.
 2. **Tool safety.** **0 sandbox escapes** in the red-team suite, and **100%** of side-effecting calls logged and approved, as defined in the tool governance spec (TRK-17). The GSM8K program executor is in scope.
 3. **Specialization.** Each adapter clone reaches **≥ 90%** of a *full* fine-tune of the same base on its domain. Its base-domain accuracy, with the adapter active, is **non-inferior** to the frozen base **within 2 points**.
 
@@ -207,7 +208,7 @@ The probabilities are initial estimates from the November 2026 review, not measu
 |---|---|---|
 | Now | Repo hygiene, CI, test skeleton | TRK-15 |
 | Month 1 | CL harness + the baselines in [14 §3.3](14-horizon-1-spec.md#33-baselines), except the static controls and the plasticity baselines that run on their architecture | TRK-16 |
-| Month 2 | `GrowableNetwork` + growth controller per [14 §4](14-horizon-1-spec.md#4-growth-mechanism), uncertainty service. The pilot sets the gate seed count; thresholds are frozen; `prereg/gate-1` tag. | TRK-13 |
+| Month 2 | `GrowableNetwork` + growth controller per [14 §4](14-horizon-1-spec.md#4-growth-mechanism), uncertainty service. The pilot sets the gate seed count. All tuning ([14 §3.5](14-horizon-1-spec.md#35-tuning)) is done, thresholds and configs are frozen, and the `prereg/gate-1` tag is pushed. | TRK-13 |
 | Month 3 | Grown runs → static controls → plasticity and timing controls → full sweep → Gate 1 report, published | TRK-12, TRK-26 |
 | Before Month 4 | H2 spec completed from [15](15-horizon-2-spec.md): concept graph v2, world model, Gate 2 split frozen | TRK-19, TRK-27 |
 | Before H2 coding | Doc 02 component cards C5–C9 filled in to the H2 spec's level | TRK-25 |

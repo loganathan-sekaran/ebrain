@@ -196,7 +196,7 @@ def action_caused_outcome(env, action, alternatives, outcome) -> bool:
 H3 adds language, deliberation, governed tools and specialization on top of a pretrained language model. It starts after Gate 2. The tool governance spec and the reward redesign (TRK-17, TRK-18) must be approved before H3 tool work begins.
 
 **Scaffold and adapters**
-- **Base model: a SmolLM2-family instruct model, kept frozen.** Its size is fixed by a pilot before Month 9 ([PLAN §5](PLAN.md#5-decisions-on-record)): the smallest model whose single-pass program-aided GSM8K dev accuracy is 20–60%. Starting at 360M may well end at 1.7B. E-Brain's trainable parts are LoRA or other adapters, plus projection heads that connect H2 perception and concepts to the LM.
+- **Base model: a SmolLM2-family instruct model, kept frozen.** Its size is fixed by a pilot before Month 9, by the rule in decision D-04 ([PLAN §5](PLAN.md#5-decisions-on-record)); the procedure is [16 §2](16-horizon-3-spec.md#2-base-model-pilot). Starting at 360M may well end at 1.7B. E-Brain's trainable parts are LoRA or other adapters, plus projection heads that connect H2 perception and concepts to the LM.
 - This is the only route to language (Developmental Phase 3). There is no next-word training from scratch on WikiText or any other corpus, and no perplexity target.
 
 **Deliberation: propose → verify → revise**

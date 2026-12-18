@@ -43,11 +43,11 @@ Either answer is publishable as a careful empirical result. If Gate 1 condition 
 
 | Stream | Tasks | Classes per task | Train images per task (before val split) | Epochs per task | Steps per task |
 |---|---|---|---|---|---|
-| Split-MNIST | 5 | 2 | ≈11.3k–13.0k (depends on the digit pair) | 1 | ≈315–365 |
-| Split-CIFAR-100 | 10 | 10 | 5,000 | 5 | ≈705 (141 per epoch) |
+| Split-MNIST | 5 | 2 | ≈11.3k–13.0k (depends on the digit pair) | 1 | ≈316–365 |
+| Split-CIFAR-100 | 10 | 10 | 5,000 | 5 | 700 (140 per epoch) |
 
-- **Batches.** Each optimizer step uses **32 current-task samples**, plus **32 replay samples** from task 2 on, for methods that replay.
-- **Splits.** Every method trains on the same 90% of each task's training data. The other 10% is that task's validation slice, used only by the controller and for tuning.
+- **Batches.** Each optimizer step uses **32 current-task samples**, plus **32 replay samples** from task 2 on, for methods that replay. The last partial batch of each epoch is dropped, so steps per task = ⌊training images / 32⌋ × epochs, as `tests/test_config.py` assumes.
+- **Splits.** Every method trains on the same 90% of each task's training data. The other 10% is that task's validation slice, used only by the controller, for tuning, and as the source of the calibration set (§4.5).
 - **Augmentation.** CIFAR uses random crop (pad 4) and horizontal flip, applied to replayed samples too. MNIST has no augmentation. This is the same for every method.
 - **Optimizer.** SGD, momentum 0.9, **constant learning rate within each task** (no scheduler). Learning rate and weight decay are tuned per method (§3.5).
 - **Scenarios.** **Class-incremental** (one expanding head, no task ID at test time) is gated. **Task-incremental** (task ID given, multi-head) is reported alongside.
@@ -57,7 +57,7 @@ Either answer is publishable as a careful empirical result. If Gate 1 condition 
   - The gate seed count may be raised, never lowered, after the Month 2 pilot measures the variance of paired differences.
 - **Replay budget.** 2,000 exemplars for CIFAR-100 and 500 for MNIST (`benchmark.replay_buffer_size`), identical for every replay method.
   - Reservoir sampling: each current-task sample is offered to the buffer once, on its first presentation.
-- **Memory budget** ([PLAN.md §1](PLAN.md#operating-regime)). H1's training memory is the replay buffer plus the method's CL state. The CIFAR buffer is about 6.1 MB as uint8. All Gate 1 arms (full, pre-allocated, random-time, boundary) have identical buffers and the same final CL state by construction. DER runs at equal total memory. Every other method's memory is reported in bytes (§3.2), and a replay-budget sweep shows how the result depends on the budget (§3.4).
+- **Memory budget** ([PLAN.md §1](PLAN.md#operating-regime)). H1's training memory is the replay buffer, the calibration set (§4.5) and the method's CL state. The CIFAR buffer is about 6.1 MB as uint8, and so is the CIFAR calibration set at task 10. All Gate 1 arms (full, pre-allocated, random-time, boundary) have identical buffers and the same final CL state by construction. DER runs at equal total memory. Every other method's memory is reported in bytes (§3.2), and a replay-budget sweep shows how the result depends on the budget (§3.4).
 - **Compute budget.** Every method gets the same optimizer steps per task. FLOPs per sample are reported, since growth changes them.
 - **Heads.** Every class-incremental method uses the same expanding linear head, with no bias correction except where a method defines its own (ER-ACE). Head parameters are excluded from the growth budget.
 
@@ -75,7 +75,7 @@ R_{j,i} is test accuracy on task i after training through task j (class-incremen
 | Params | Backbone + grown units at the end of the stream (head excluded) | — |
 | Memory | Total bytes: parameters + CL state (Fisher, θ*, logits stored by DER++) + exemplars (uint8). Reported for every method, following MEMO's equal-memory argument. | MEMO (Zhou et al. 2023) |
 | Compute | Training GPU-hours; inference FLOPs per sample | — |
-| Calibration | From the uncertainty service (§4.5), on the class-incremental test set of all tasks seen so far, after every task: **ECE** (15 equal-width bins, after temperature scaling fit on the validation slices), **misclassification AUROC** (maximum softmax probability as the score), and **AURC** (area under the risk–coverage curve). Also on the validation slice just before and just after each growth event. | Guo et al. 2017; Hendrycks & Gimpel 2017; Geifman et al. 2019 (AURC) |
+| Calibration | From the uncertainty service (§4.5), on the class-incremental test set of all tasks seen so far, after every task: **ECE** (15 equal-width bins, after temperature scaling fit on the calibration set, §4.5), **misclassification AUROC** (maximum softmax probability as the score), and **AURC** (area under the risk–coverage curve). Also on the validation slice just before and just after each growth event. | Guo et al. 2017; Hendrycks & Gimpel 2017; Geifman et al. 2019 (AURC) |
 | Growth log | Events, steps and stages, and the trigger signal values at each check | — |
 
 **Statistics.** Gate decisions use the paired lower-bound rule in [PLAN.md §3](PLAN.md#3-horizons-gates-and-benchmarks). Every table reports the mean and a 95% CI over seeds. Paired differences against the pre-allocated control are reported for all growth variants.
@@ -122,7 +122,8 @@ The main results table covers both tracks and both scenarios. Ablations run only
 
 - **Tuning stream.** Split-CIFAR-100 with class-order seed 1000. It uses the same images and classes as the evaluation stream, in a different task assignment. Decisions use only the validation slices.
 - **Per-method grid.** Learning rate ∈ {0.01, 0.03, 0.1}, weight decay ∈ {0, 5e-4}, plus each method's own key hyperparameter: for example EWC λ ∈ {10, 100, 1000}, continual backprop's replacement rate, and shrink-and-perturb's shrink factor and noise scale. That is about 6–18 runs per method.
-- **Controller thresholds** (δ, ρ, α, τ_H in §4.2) are tuned on the same stream, then frozen with the configs before the gate sweep.
+- **Controller thresholds** (δ, ρ, α, τ_H in §4.2) are tuned on the same stream.
+- **When.** All tuning happens in Month 2, before the `prereg/gate-1` tag ([PLAN.md §3](PLAN.md#decision-rule-all-gates)). Arms whose architecture comes from a grown run (pre-allocated, width-matched, the plasticity baselines) are tuned on the architecture of the tuning stream's own grown run. After the tag nothing is tuned; every arm runs with the tagged configs.
 
 ---
 
@@ -187,7 +188,8 @@ grow          feasible ∧ plateau ∧ (underfit ∨ interference)
 
 One component serves every consumer of uncertainty: the uncertainty trigger variant here, and later concept novelty, halting, escalation, curiosity and self-assessment ([02 C3](02-architecture.md#c3-uncertainty-service)).
 
-- **H1 estimator**: MC dropout through the head dropout (10 passes), with temperature scaling. The temperature is refit on the validation slices of the tasks seen so far, at each task boundary and after each growth event.
+- **H1 estimator**: MC dropout through the head dropout (10 passes), with temperature scaling. The temperature is refit on the **calibration set**, at each task boundary and after each growth event.
+- **Calibration set**: when a task ends, 20 images per class are drawn at random from its validation slice and kept; the rest of that slice is discarded. At task 10 that is 2,000 CIFAR images (about 6.1 MB as uint8) or 200 MNIST images. It is the same for every method, and it counts toward every method's training memory ([PLAN.md §1](PLAN.md#operating-regime)), because the temperature is fit on it. No other past validation data is kept.
 - **Outputs**: calibrated class probabilities, predictive entropy, and a scalar confidence (the maximum calibrated probability).
 - **Evaluation**: the calibration metrics in §3.2. A consumer may rely on the service only for quantities those metrics cover.
 
@@ -241,7 +243,7 @@ The per-run figures are estimates for a 24 GB consumer GPU. Replace them with me
 | Month | Deliverables |
 |---|---|
 | 1 | CL harness (streams, metrics, JSONL logging, Hydra config); baselines in §3.3 reproduced, except the static controls and the plasticity baselines, which need the grown runs' final architectures; CI green |
-| 2 | `GrowableNetwork`, `GrowthController`, online EWC + replay, uncertainty service; all §5 tests passing. Pilot on Split-MNIST and on 3 CIFAR tasks: measured per-run cost, and measured variance of paired differences, which sets the gate seed count. Controller thresholds tuned and frozen; `prereg/gate-1` tag ([PLAN.md §3](PLAN.md#decision-rule-all-gates)). |
+| 2 | `GrowableNetwork`, `GrowthController`, online EWC + replay, uncertainty service; all §5 tests passing. Pilot on Split-MNIST and on 3 CIFAR tasks: measured per-run cost, and measured variance of paired differences, which sets the gate seed count. All tuning in §3.5 done, controller thresholds included; configs frozen; `prereg/gate-1` tag ([PLAN.md §3](PLAN.md#decision-rule-all-gates)). |
 | 3 | Grown runs → pre-allocated and width-matched controls → plasticity baselines, random-time and boundary controls → full sweep (main table on both tracks, ablations per §3.4) → **Gate 1 report** |
 
 ## 8. Gate 1 Report Template

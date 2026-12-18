@@ -30,6 +30,7 @@ A **slot** is one open entry in the deliberation frontier: a sub-goal or a parti
 - **Verify.** An **external** verifier scores each candidate: program execution in the sandbox, type and unit checks, consistency between independent derivations, and later a learned value model trained on verified outcomes. The model's own unprompted judgment of its answer is not a verifier: intrinsic self-correction without external feedback does not reliably improve reasoning (Huang et al., "Large Language Models Cannot Self-Correct Reasoning Yet", ICLR 2024).
 - **Revise.** Keep the top W entries by verifier value, where W is the slot count, and drop the rest.
 - **Halt.** When the uncertainty service's calibrated confidence in the best entry passes a threshold set on the dev split, or the compute budget runs out. Low confidence at the budget limit escalates instead of answering.
+- **Scoring escalations.** For Gate 3 and every reported accuracy, an escalated or unanswered problem counts as **wrong**, for the loop and for every baseline alike ([PLAN.md §3.3](PLAN.md#33-gate-3-end-of-month-14)). Coverage (the share of problems answered) and accuracy on answered problems are reported alongside, so abstaining can never raise the gated number.
 - **Ablation.** W ∈ {2, 4, 7} at **equal compute**: the same tokens and program executions per problem. Width trades breadth against depth.
 
 ---
