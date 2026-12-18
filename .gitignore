@@ -77,3 +77,6 @@ logs/
 # Hydra run outputs
 outputs/
 multirun/
+
+# Downloaded datasets (data_dir in configs/config.yaml)
+/data/

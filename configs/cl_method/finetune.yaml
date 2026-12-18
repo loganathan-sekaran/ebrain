@@ -1,0 +1,11 @@
+# Fine-tune: lower bound (spec §3.3)
+defaults:
+  - ewc_replay
+  - _self_
+
+name: finetune
+joint: false
+ewc:
+  enabled: false
+replay:
+  enabled: false

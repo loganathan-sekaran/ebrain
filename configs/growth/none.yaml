@@ -1,0 +1,7 @@
+# No growth: every baseline that keeps the initial architecture (spec §3.3)
+defaults:
+  - plateau_pressure
+  - _self_
+
+enabled: false
+trigger: none

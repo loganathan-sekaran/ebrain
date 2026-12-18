@@ -1,5 +1,6 @@
 # Online EWC + reservoir replay (spec §3.1, §4.4)
 name: ewc_replay
+joint: false         # true: train on all tasks at once (upper bound)
 ewc:
   enabled: true
   lambda: 100.0        # placeholder; tuned within {10, 100, 1000} on the tuning stream (spec §3.5)

@@ -11,4 +11,12 @@ defaults:
 seed: 0                        # gate comparisons: seeds 0-9; other runs: 0-4; tuning stream: class-order seed 1000
 scenario: class_incremental    # class_incremental | task_incremental
 device: auto
+data_dir: data                 # datasets are downloaded here
 log_dir: logs/${now:%Y-%m-%d_%H-%M-%S}
+
+hydra:
+  run:
+    dir: ${log_dir}
+  sweep:
+    dir: ${log_dir}
+    subdir: ${hydra.job.num}
