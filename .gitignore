@@ -71,7 +71,7 @@ Thumbs.db
 # Experiment tracking & outputs
 wandb/
 checkpoints/
-results/
+/results/
 logs/
 
 # Hydra run outputs

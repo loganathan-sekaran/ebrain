@@ -262,12 +262,12 @@ See [docs/00-getting-started.md](docs/00-getting-started.md) for the full onboar
 
 ## 🏗️ Project Status
 
-**Current stage**: Stage 0 (repo hygiene). Horizon 1 starts when it lands.
+**Current stage**: Horizon 1, Month 1. The continual-learning harness runs with the fine-tune, ER and joint baselines ([how to run it](docs/00-getting-started.md#running-an-experiment)). Growth is Month 2 work.  
 **Plan**: [docs/PLAN.md](docs/PLAN.md) is the only place that holds months, gates and budgets.
 
 | Horizon | Focus | Gate | Status |
 |---|---|---|---|
-| H1 | Growth + continual learning (Split-CIFAR-100, class-incremental) | Gate 1 | 📋 Planned |
+| H1 | Growth + continual learning (Split-CIFAR-100, class-incremental) | Gate 1 | 🚧 In progress |
 | H2 | Grounded concepts + agency (MiniGrid/BabyAI) | Gate 2 | 📋 Planned |
 | H3 | Deliberation, governed tools, adapter clones | Gate 3 | 📋 Planned |
 | Beyond | Expertise, concept transfer, ecosystem | — | Unscheduled |

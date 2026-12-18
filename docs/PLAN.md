@@ -41,7 +41,7 @@ The hypothesis is only meaningful under **bounded memory and bounded compute**. 
 | Term | Meaning | Do not use it for |
 |---|---|---|
 | **Horizon 1 / 2 / 3** | Project stages with go/no-go gates. They are the only unit of *schedule*. | — |
-| **Month N** | Calendar months counted from **Month 1 = the month TRK-15 (repo hygiene) merges**. The target is December 2026. | Absolute dates in other docs |
+| **Month N** | Calendar months counted from **Month 1 = December 2026**, the month TRK-15 (repo hygiene) merged. | Absolute dates in other docs |
 | **Developmental Phase 0–5** | Curriculum stages inside the model's training (see [03](03-developmental-phases.md)). They are *not* schedule units. Progress through them is driven by a learning-progress sampler, not by fixed exit thresholds ([15 §4](15-horizon-2-spec.md#4-curriculum)). | Project steps ("Phase 1: implementation") |
 | **System 1** | Parallel substrate: perception, retrieval, batched search, read-only tools. It has no slot limit, but it runs within the per-step compute budget (§1), and its retrieval stores are reported. | Side-effecting actions; compute outside the budget |
 | **System 2** | Deliberative controller with a **bounded number of active goal slots**. A slot is one open entry in the deliberation search frontier: a sub-goal or partial program, ranked by an external verifier's value. The slot count is the frontier width: default 4, ablated over {2, 4, 7} at equal compute ([16 §3](16-horizon-3-spec.md#3-system-2-slots-as-the-search-frontier)). | Claims of "unlimited working memory" |
@@ -216,7 +216,7 @@ The probabilities are initial estimates from the November 2026 review, not measu
 
 | When | What | Tracker |
 |---|---|---|
-| Now | Repo hygiene, CI, test skeleton | TRK-15 |
+| Done (December 18, 2026) | Repo hygiene, CI, test skeleton | TRK-15 |
 | Month 1 | CL harness + the baselines in [14 §3.3](14-horizon-1-spec.md#33-baselines), except the static controls and the plasticity baselines that run on their architecture | TRK-16 |
 | Month 2 | `GrowableNetwork` + growth controller per [14 §4](14-horizon-1-spec.md#4-growth-mechanism), uncertainty service. The pilot sets the gate seed count. All tuning ([14 §3.5](14-horizon-1-spec.md#35-tuning)) is done, thresholds and configs are frozen, and the `prereg/gate-1` tag is pushed. | TRK-13 |
 | Month 3 | Grown runs → static controls → plasticity and timing controls → full sweep → Gate 1 report, published | TRK-12, TRK-26 |

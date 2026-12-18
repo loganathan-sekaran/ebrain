@@ -133,7 +133,7 @@ Aligned with [14 §7](14-horizon-1-spec.md#7-month-by-month), Month 1 (TRK-16).
   - [x] Reservoir replay buffer with a configurable, method-independent budget.
   - [x] One JSONL event log per run: task boundaries, metrics, and (later) growth events.
   - [x] Hydra config tree under `configs/`.
-- [ ] Reproduce one baseline end to end: **fine-tune** and **ER** on Split-MNIST, several seeds, ACC and BWT reported with 95% CIs.
+- [x] Run **fine-tune** and **ER** on Split-MNIST end to end, several seeds, ACC and BWT reported with 95% CIs ([results](results/h1-split-mnist-smoke.md)).
 - [x] Unit tests for the metric functions on a hand-computed R matrix.
 - [ ] CI green on your PR.
 
