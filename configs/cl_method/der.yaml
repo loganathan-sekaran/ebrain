@@ -1,0 +1,13 @@
+# DER, dynamically expandable representation (Yan et al. 2021), class-incremental only (spec §3.3).
+# Not DER++ (derpp), which is a replay method. For the equal-memory comparison, lower model.nf.
+defaults:
+  - ewc_replay
+  - _self_
+
+name: der
+architecture: expandable
+ewc:
+  enabled: false
+replay:
+  enabled: true
+  strategy: expandable

@@ -42,14 +42,25 @@ class ReducedResNet18(nn.Module):
             )
             prev = width
         self.out_features = prev
+        self.layer_widths = widths
+
+    def layer(self, index: int, x: Tensor) -> Tensor:
+        """Stage ``index``; the first also applies the stem."""
+        if index == 0:
+            x = torch.relu(self.bn1(self.conv1(x)))
+        stage = self.stages[index]
+        assert isinstance(stage, nn.ModuleList)
+        for block in stage:
+            x = block(x)
+        return x
+
+    def pool(self, x: Tensor) -> Tensor:
+        return x.mean(dim=(2, 3))
 
     def forward(self, x: Tensor) -> Tensor:
-        x = torch.relu(self.bn1(self.conv1(x)))
-        for stage in self.stages:
-            assert isinstance(stage, nn.ModuleList)
-            for block in stage:
-                x = block(x)
-        return x.mean(dim=(2, 3))
+        for index in range(len(self.layer_widths)):
+            x = self.layer(index, x)
+        return self.pool(x)
 
 
 class ContinualClassifier(nn.Module):
@@ -88,6 +99,23 @@ class ContinualClassifier(nn.Module):
     def forward(self, x: Tensor) -> Tensor:
         z = self.dropout(self.backbone(x))
         return torch.cat([head(z) for head in self.heads], dim=1)
+
+    def begin_step(self, done: int, total: int) -> None:
+        """Called before each optimizer step of a task. Methods with phases switch here."""
+
+    def after_step(self) -> None:
+        """Called after each optimizer step."""
+
+    def end_task(self) -> None:
+        """Called after a task's last optimizer step."""
+
+    def select_task(self, index: int | None) -> None:
+        """Evaluate as the network of task ``index``; ``None`` returns to training state."""
+
+    @property
+    def state_nbytes(self) -> int:
+        """Bytes of continual-learning state other than parameters."""
+        return 0
 
     def backbone_params(self) -> int:
         """Parameter count for the growth budget; the head is excluded."""

@@ -99,7 +99,7 @@ All baselines run in the same harness, with the same backbone (including the hea
 | Online EWC, SI | Regularization | both |
 | ER, A-GEM, DER++, ER-ACE | Replay (ER-ACE addresses class-incremental head bias) | both |
 | DER (Yan et al. 2021), at equal total memory | Per-task expansion | class-incremental, reported |
-| PackNet, Progressive Nets | Parameter isolation / growth | task-incremental only |
+| PackNet (an equal weight share per task; BatchNorm kept per task, since fixing it after task 1 diverges from scratch), Progressive Nets | Parameter isolation / growth | task-incremental only |
 | NCM on frozen CLIP | Track B reference | both |
 | **Pre-allocated static**: for each seed, the grown run's *final* architecture instantiated at task 1 (same zero-initialized last-BN γ), with the same CL method | **Primary control** (Gate 1 conditions 1–2) | both |
 | **Width-matched static**: stage 4 widened so the parameter count matches the mean final size of the grown runs within ±1% (one stage-4 channel ≈ 9.5k parameters) | Shape control, reported | both |

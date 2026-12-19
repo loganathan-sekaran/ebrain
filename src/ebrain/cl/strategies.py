@@ -14,6 +14,7 @@ from torch import Tensor, nn
 from torch.nn.functional import cross_entropy
 
 from ebrain.cl.replay import Exemplars
+from ebrain.models.expansion import ExpandableRepresentation
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,8 @@ class StepContext:
     parameters: Sequence[nn.Parameter]
     alpha: float
     beta: float
+    model: nn.Module | None = None  # for methods tied to one architecture
+    auxiliary_weight: float = 1.0
 
 
 StepResult = tuple[Tensor, Tensor | None]
@@ -109,4 +112,34 @@ def agem(ctx: StepContext, x: Tensor, y: Tensor, replaying: bool) -> StepResult:
     return loss, None
 
 
-STRATEGIES: dict[str, Strategy] = {"er": er, "er_ace": er_ace, "derpp": derpp, "agem": agem}
+def expandable(ctx: StepContext, x: Tensor, y: Tensor, replaying: bool) -> StepResult:
+    """DER, dynamically expandable representation (Yan et al. 2021). See
+    ``ExpandableRepresentation`` for the two phases."""
+    model = ctx.model
+    assert isinstance(model, ExpandableRepresentation)
+    if model.balancing:
+        first, second = ctx.draw(), ctx.draw()
+        x, y = torch.cat([first.x, second.x]), torch.cat([first.y, second.y])
+        loss = cross_entropy(model(x), y)
+    else:
+        if replaying:
+            old = ctx.draw()
+            x, y = torch.cat([x, old.x]), torch.cat([y, old.y])
+        logits, auxiliary = model.forward_with_auxiliary(x)
+        loss = cross_entropy(logits, y)
+        if auxiliary is not None:
+            # Class 0 stands for every old class; the new ones follow.
+            old_classes = logits.shape[1] - model.classes_per_task
+            target = (y - old_classes + 1).clamp_min(0)
+            loss = loss + ctx.auxiliary_weight * cross_entropy(auxiliary, target)
+    _backward(loss)
+    return loss.detach(), None
+
+
+STRATEGIES: dict[str, Strategy] = {
+    "er": er,
+    "er_ace": er_ace,
+    "derpp": derpp,
+    "agem": agem,
+    "expandable": expandable,
+}
