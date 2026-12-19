@@ -191,6 +191,9 @@ grow          feasible ∧ plateau ∧ (underfit ∨ interference)
 - Update `F ← γ·F + F_task`, with γ tuned within {0.9, 1.0}.
 - Snapshot `θ* ← θ`.
 - Penalty: `(λ/2) Σ_p F_p (θ_p − θ*_p)²`.
+- **The penalty is applied as a proximal step, not as a gradient.** After each SGD step on the task loss, `θ_p ← (θ_p + a_p·θ*_p) / (1 + a_p)` with `a_p = lr/(1 − momentum) · λ·F_p`.
+  - Gradient descent on the penalty diverges for any parameter with `lr·λ·F_p > 2(1 + momentum)`, which is 3.8 here. F accumulates over tasks, so this limit is reached sooner or later. On Split-CIFAR-100 with lr 0.03 and λ = 100, three weights of the first BatchNorm passed it after task 3, and all 10 runs diverged (December 2026).
+  - The proximal step has the same fixed point and is stable for every λ and learning rate in the tuning grid. The gradient form stays available for reproduction checks (`ewc.solver`).
 - **Parameters created after the last snapshot have no Fisher entry, so their penalty is zero** until the next boundary. The pre-allocated control isolates how much of the gain comes from this burst of unregularized plasticity.
 - Keys are stable module paths. Blocks are appended to a `nn.ModuleList` per stage, which never renames existing entries.
 - The Fisher and θ* cost memory: about 8.7 MB at 1.09M parameters, more than the 2,000-exemplar buffer (about 6.1 MB as uint8). This counts toward **Memory** (§3.2).

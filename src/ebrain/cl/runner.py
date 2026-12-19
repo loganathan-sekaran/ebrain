@@ -68,6 +68,8 @@ def check_supported(cfg: DictConfig) -> None:
         raise ValueError(f"unknown sampling: {method.replay.sampling!r}")
     if method.replay.sampling == "per_task" and method.replay.strategy == "derpp":
         raise NotImplementedError("DER++ stores logits during the task; use reservoir sampling")
+    if method.ewc.solver not in ("proximal", "gradient"):
+        raise ValueError(f"unknown EWC solver: {method.ewc.solver!r}")
     if method.ewc.enabled and method.si.enabled:
         raise ValueError("EWC and SI cannot be combined")
     regularized = method.ewc.enabled or method.si.enabled
@@ -133,8 +135,14 @@ class Run:
             )
         self.regularizer: Regularizer | None = None
         if method.ewc.enabled:
+            sgd = cfg.optimizer
+            proximal = method.ewc.solver == "proximal"
             self.regularizer = OnlineEWC(
-                self.model, method.ewc["lambda"], method.ewc.gamma, self._restrict
+                self.model,
+                method.ewc["lambda"],
+                method.ewc.gamma,
+                self._restrict,
+                step_size=sgd.lr / (1 - sgd.momentum) if proximal else None,
             )
         elif method.si.enabled:
             self.regularizer = SynapticIntelligence(self.model, method.si.c, method.si.xi)

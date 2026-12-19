@@ -2,7 +2,7 @@
 
 Both keep an importance and an anchor per parameter name, refreshed at every task boundary. A
 parameter created after the last boundary has neither, so its penalty is exactly zero until the
-next one. Penalty gradients are added to ``p.grad`` in closed form, after the task-loss backward.
+next one.
 """
 
 from collections.abc import Callable
@@ -67,6 +67,13 @@ class OnlineEWC(_Anchored):
     """Online EWC (Schwarz et al. 2018) with the diagonal empirical Fisher (spec §4.4).
 
     Penalty ``(lam / 2) * sum(F * (theta - anchor)^2)`` with ``F <- gamma * F + F_task``.
+
+    ``step_size=None`` adds the penalty's gradient to the task gradient, as published. That is
+    unstable for any weight with ``lr * lam * F > 2 * (1 + momentum)``, and F grows over tasks.
+
+    With ``step_size = lr / (1 - momentum)``, the penalty is applied after each optimizer step as
+    an exact proximal step, ``theta <- (theta + a * anchor) / (1 + a)`` with ``a = step_size * lam *
+    F``. It has the same fixed point as the gradient form and is stable for every ``a >= 0``.
     """
 
     def __init__(
@@ -75,16 +82,25 @@ class OnlineEWC(_Anchored):
         lam: float,
         gamma: float,
         restrict: Callable[[Tensor, Tensor], Tensor],
+        step_size: float | None = None,
     ) -> None:
         super().__init__(model, lam / 2)
+        self.step_size = step_size
         self.gamma = gamma
         self._restrict = restrict
 
     def before_step(self) -> None:
-        self._add_penalty_gradient()
+        if self.step_size is None:
+            self._add_penalty_gradient()
 
+    @torch.no_grad()
     def after_step(self) -> None:
-        pass
+        if self.step_size is None:
+            return
+        for name, p in self._params().items():
+            if name in self.importance:
+                a = 2 * self.strength * self.step_size * self.importance[name]
+                p.lerp_(self.anchor[name], a / (1 + a))
 
     def end_task(self, x: Tensor, y: Tensor) -> None:
         fisher = self.fisher(x, y)

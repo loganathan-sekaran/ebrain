@@ -149,6 +149,40 @@ def test_ewc_penalty_gradient_accumulation_and_decay() -> None:
     assert torch.allclose(ewc.importance["weight"], 0.5 * f1["weight"] + f2["weight"])
 
 
+def _stiff_quadratic(update: str, lam: float, steps: int) -> tuple[Tensor, Tensor]:
+    """SGD with momentum on ``sum(slope * theta)`` plus an EWC penalty. Returns the end point and
+    the exact minimizer, ``anchor - slope / (lam * F)``."""
+    model = nn.Linear(3, 1, bias=False)
+    nn.init.zeros_(model.weight)
+    lr, momentum = 0.03, 0.9
+    ewc = OnlineEWC(
+        model, lam, 1.0, _no_mask, step_size=lr / (1 - momentum) if update == "proximal" else None
+    )
+    ewc.importance = {"weight": torch.tensor([[0.01, 0.5, 2.0]])}
+    ewc._snapshot()
+    slope = torch.tensor([[1.0, -2.0, 0.5]])
+    opt = torch.optim.SGD(model.parameters(), lr=lr, momentum=momentum)
+    for _ in range(steps):
+        model.weight.grad = slope.clone()
+        ewc.before_step()
+        opt.step()
+        ewc.after_step()
+    return model.weight.detach(), -slope / (lam * ewc.importance["weight"])
+
+
+@pytest.mark.parametrize("update", ["gradient", "proximal"])
+def test_both_ewc_updates_reach_the_same_minimum(update: str) -> None:
+    end, minimum = _stiff_quadratic(update, lam=30.0, steps=3000)  # lr * lam * F = 1.8: stable
+    assert torch.allclose(end, minimum, rtol=1e-2)
+
+
+def test_only_the_proximal_update_survives_a_stiff_penalty() -> None:
+    end, _ = _stiff_quadratic("gradient", lam=100.0, steps=300)  # lr * lam * F = 6 > 3.8
+    assert not bool(end.abs().max() < 1e3)
+    end, minimum = _stiff_quadratic("proximal", lam=1000.0, steps=3000)
+    assert torch.allclose(end, minimum, rtol=1e-2)
+
+
 def test_parameters_added_after_the_snapshot_have_no_penalty() -> None:
     """Required test 3 of spec §5: new parameters are free until the next boundary."""
     model = nn.ModuleList([_model(0)])
@@ -162,6 +196,10 @@ def test_parameters_added_after_the_snapshot_have_no_penalty() -> None:
     assert ewc.penalty().item() == 0.0
     ewc.before_step()
     assert all(p.grad is None for p in model[1].parameters())
+    before = [p.detach().clone() for p in model[1].parameters()]
+    ewc.step_size = 1.0
+    ewc.after_step()
+    assert all(torch.equal(b, p) for b, p in zip(before, model[1].parameters(), strict=True))
 
 
 def test_si_importance_follows_the_path_integral() -> None:
