@@ -247,6 +247,7 @@ def test_reference_configs_compose_to_the_published_protocol(name: str) -> None:
     check_supported(cfg)
     assert cfg.cl_method.name == name
     assert (cfg.benchmark.name, cfg.benchmark.batch_size) == ("seq_mnist", 10)
-    assert (cfg.model.name, cfg.model.head, cfg.optimizer.momentum) == ("mlp", "fixed", 0.0)
+    assert (cfg.model.name, cfg.optimizer.momentum) == ("mlp", 0.0)
+    assert cfg.model.head == ("expanding" if name == "pnn" else "fixed")
     if name[-3:].isdigit():
         assert cfg.cl_method.replay.buffer_size == int(name[-3:])

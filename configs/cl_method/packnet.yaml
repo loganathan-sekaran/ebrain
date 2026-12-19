@@ -1,0 +1,11 @@
+# PackNet baseline, task-incremental only (spec §3.3)
+defaults:
+  - ewc_replay
+  - _self_
+
+name: packnet
+architecture: packnet
+ewc:
+  enabled: false
+replay:
+  enabled: false

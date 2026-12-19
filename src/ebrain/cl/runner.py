@@ -1,6 +1,7 @@
 """Plain PyTorch training loop for the Horizon 1 protocol (docs/14-horizon-1-spec.md §3).
 
-Implemented methods: fine-tune, joint, online EWC, SI, and replay with ER, ER-ACE, DER++ or A-GEM.
+Implemented methods: fine-tune, joint, online EWC, SI, replay with ER, ER-ACE, DER++ or A-GEM, and
+the expansion methods Progressive Nets, PackNet and DER (Yan et al. 2021).
 Configs that ask for anything else raise an error instead of silently running something different.
 
 Runs are paired by seed. Task assignment, splits, batch order, augmentation of current-task
@@ -33,10 +34,17 @@ from ebrain.cl.streams import (
     normalize,
     steps_per_task,
 )
+from ebrain.models.expansion import ExpandableRepresentation, PackNet, ProgressiveNet
 from ebrain.models.mlp import MLP
 from ebrain.models.resnet import ContinualClassifier, ReducedResNet18, restrict_to_task
 
 SCENARIOS = ("class_incremental", "task_incremental")
+# Expansion methods and the one scenario each is defined for.
+EXPANSION = {
+    "progressive": "task_incremental",
+    "packnet": "task_incremental",
+    "expandable": "class_incremental",
+}
 
 
 def _subseed(seed: int, purpose: int) -> int:
@@ -75,6 +83,17 @@ def check_supported(cfg: DictConfig) -> None:
     regularized = method.ewc.enabled or method.si.enabled
     if regularized and method.replay.enabled and method.replay.strategy != "er":
         raise NotImplementedError("only plain ER can be combined with a regularizer")
+    if method.architecture != "single":
+        if method.architecture not in EXPANSION:
+            raise ValueError(f"unknown architecture: {method.architecture!r}")
+        if cfg.scenario != EXPANSION[method.architecture]:
+            raise ValueError(f"{method.name} is defined for {EXPANSION[method.architecture]} only")
+        if cfg.model.head != "expanding" or method.joint or regularized:
+            raise ValueError(f"{method.name} needs an expanding head, and no joint or penalty")
+    if (method.architecture == "expandable") != (
+        method.replay.enabled and method.replay.strategy == "expandable"
+    ):
+        raise ValueError("the expandable architecture and replay strategy go together")
     if any(cfg.model.preallocated_blocks):
         raise NotImplementedError("preallocated_blocks needs the growth unit (TRK-13)")
     if cfg.optimizer.name != "sgd" or cfg.optimizer.schedule != "constant_per_task":
@@ -114,12 +133,7 @@ class Run:
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(_subseed(cfg.seed, BACKBONE_INIT))
             backbone = build_backbone(cfg.model, raw.train_x.shape[1:])
-        self.model = ContinualClassifier(
-            backbone.to(self.device),
-            bench.classes_per_task,
-            cfg.model.head_dropout,
-            xavier_head=cfg.model.name == "mlp",
-        )
+        self.model = self._build_model(backbone.to(self.device), raw.train_x.shape[1:])
         self.optimizer = torch.optim.SGD(
             self.model.backbone.parameters(),
             lr=cfg.optimizer.lr,
@@ -157,6 +171,26 @@ class Run:
             for task in self.stream.tasks:
                 self._add_head(task.index)
 
+    def _build_model(
+        self, backbone: ReducedResNet18 | MLP, image_shape: torch.Size
+    ) -> ContinualClassifier:
+        cfg, bench = self.cfg, self.cfg.benchmark
+
+        def new_backbone(seed: int) -> ReducedResNet18 | MLP:
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(seed)
+                return build_backbone(cfg.model, image_shape)
+
+        expansion, kind = cfg.cl_method.expansion, cfg.cl_method.architecture
+        common = (backbone, bench.classes_per_task, cfg.model.head_dropout, cfg.model.name == "mlp")
+        if kind == "progressive":
+            return ProgressiveNet(*common, new_backbone)
+        if kind == "packnet":
+            return PackNet(*common, bench.num_tasks, expansion.retrain_frac)
+        if kind == "expandable":
+            return ExpandableRepresentation(*common, new_backbone, expansion.classifier_frac)
+        return ContinualClassifier(*common)
+
     def _prepare(self, x: Tensor, gen: torch.Generator | None) -> Tensor:
         """To the device, normalized, and augmented if the benchmark asks for it and ``gen``."""
         if gen is not None and self.cfg.benchmark.augmentation == "crop_flip":
@@ -188,6 +222,8 @@ class Run:
             parameters=list(self.model.parameters()),
             alpha=replay.alpha,
             beta=replay.beta,
+            model=self.model,
+            auxiliary_weight=self.cfg.cl_method.expansion.auxiliary_weight,
         )
 
     def _train(self, x: Tensor, y: Tensor, max_steps: int, task: int) -> float:
@@ -205,6 +241,7 @@ class Run:
         ):
             if done == max_steps:
                 break
+            self.model.begin_step(done, max_steps)
             bx, by = x[idx], y[idx]
             replaying = self.buffer is not None and len(self.buffer) > 0 and task + 1 >= first
             self.optimizer.zero_grad(set_to_none=True)
@@ -214,6 +251,7 @@ class Run:
             if self.regularizer is not None:
                 self.regularizer.before_step()
             self.optimizer.step()
+            self.model.after_step()
             if self.regularizer is not None:
                 self.regularizer.after_step()
             if self.buffer is not None and replay.sampling == "reservoir" and epoch == 0:
@@ -224,6 +262,7 @@ class Run:
         mean_loss = float(total) / max(done, 1)
         if not math.isfinite(mean_loss):
             raise FloatingPointError("training diverged: the loss is not finite")
+        self.model.end_task()
         if self.buffer is not None and replay.sampling == "per_task":
             share = self.buffer.capacity // len(self.stream.tasks)
             idx = torch.randperm(len(x), generator=self._memory)[:share]
@@ -247,6 +286,7 @@ class Run:
     def accuracy(self, task: Task, batch_size: int = 512) -> tuple[float, float]:
         """Test accuracy under the run's scenario, and with every other task's outputs masked."""
         self.model.eval()
+        self.model.select_task(task.index)
         correct = masked = 0
         for start in range(0, len(task.test_y), batch_size):
             part = slice(start, start + batch_size)
@@ -255,6 +295,7 @@ class Run:
             own = restrict_to_task(logits, labels, self.stream.classes_per_task)
             correct += int((self._restrict(logits, labels).argmax(1) == labels).sum())
             masked += int((own.argmax(1) == labels).sum())
+        self.model.select_task(None)
         return correct / len(task.test_y), masked / len(task.test_y)
 
     def _steps_for(self, task: Task) -> int:
@@ -268,7 +309,8 @@ class Run:
             self.model(sample)
         parameters = sum(p.nbytes for p in self.model.parameters())
         exemplars = self.buffer.nbytes if self.buffer is not None else 0
-        cl_state = self.buffer.logit_nbytes if self.buffer is not None else 0
+        cl_state = self.model.state_nbytes
+        cl_state += self.buffer.logit_nbytes if self.buffer is not None else 0
         cl_state += self.regularizer.nbytes if self.regularizer is not None else 0
         return {
             "backbone_params": self.model.backbone_params(),

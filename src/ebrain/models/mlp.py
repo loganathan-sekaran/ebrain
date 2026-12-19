@@ -22,7 +22,15 @@ class MLP(nn.Module):
             if isinstance(layer, nn.Linear):
                 xavier_(layer)
         self.out_features = width
+        self.layer_widths = [width, width]
+
+    def layer(self, index: int, x: Tensor) -> Tensor:
+        for module in self.net[:3] if index == 0 else self.net[3:]:
+            x = module(x)
+        return x
+
+    def pool(self, x: Tensor) -> Tensor:
+        return x
 
     def forward(self, x: Tensor) -> Tensor:
-        out: Tensor = self.net(x)
-        return out
+        return self.pool(self.layer(1, self.layer(0, x)))
