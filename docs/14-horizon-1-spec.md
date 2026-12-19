@@ -52,6 +52,8 @@ Either answer is publishable as a careful empirical result. If Gate 1 condition 
 
 - **Batches.** Each optimizer step uses **32 current-task samples**, plus **32 replay samples** from task 2 on, for methods that replay. The last partial batch of each epoch is dropped, so steps per task = ⌊training images / 32⌋ × epochs, as `tests/test_config.py` assumes.
 - **Replay batches.** Exemplars are drawn without replacement from the whole buffer, which from epoch 2 on also holds current-task samples. The loss is the mean cross-entropy over the joined batch.
+- **A-GEM** takes its reference gradient from earlier-task exemplars only, since it constrains the loss on earlier tasks.
+- **Masked accuracy.** Class-incremental runs also report accuracy with the other tasks' outputs masked at test time (`masked_acc`). Published "Task-IL" numbers often mean this, not our task-incremental scenario, which also trains with the mask.
 - **Joint training** sees all tasks in one shuffled stream, for the same total number of optimizer steps as a sequential method. It has no task sequence, so only ACC is defined for it.
 - **Splits.** Every method trains on the same 90% of each task's training data. The other 10% is that task's validation slice, used only by the controller, for tuning, and as the source of the calibration set (§4.5).
 - **Augmentation.** CIFAR uses random crop (pad 4) and horizontal flip, applied to replayed samples too. MNIST has no augmentation. This is the same for every method.
@@ -104,7 +106,7 @@ All baselines run in the same harness, with the same backbone (including the hea
 | **Continual backprop** (Dohare et al. 2024) on the pre-allocated architecture, with the same CL method. Reinitialized units get their Fisher entries reset, like new parameters after growth (§4.4). | Plasticity control, reported ([PLAN.md §3.1](PLAN.md#31-gate-1-end-of-month-3)) | class-incremental |
 | **Shrink-and-perturb** (Ash & Adams 2020) on the pre-allocated architecture, with the same CL method, applied at each task boundary after the EWC snapshot. Shrink factor and noise scale are tuned (§3.5). | Plasticity control, reported | class-incremental |
 
-**Reproduction check.** Implementations may come from Avalanche or Mammoth, or be written by us. Before any implementation is trusted, it must reproduce a published reference number to within 3 points on that reference's own configuration. Record the reference and our number in the Gate 1 report.
+**Reproduction check.** Implementations may come from Avalanche or Mammoth, or be written by us. Before any implementation is trusted, it must reproduce a published reference number to within 3 points on that reference's own configuration. Record the reference and our number in the Gate 1 report. Status so far: [results/h1-reproduction-check.md](results/h1-reproduction-check.md).
 
 ### 3.4 Ablations (Track A, class-incremental Split-CIFAR-100)
 
@@ -215,7 +217,7 @@ One component serves every consumer of uncertainty: the uncertainty trigger vari
 - **Checkpoints** store an *architecture manifest* (blocks per stage) next to the `state_dict`. To load, rebuild from the manifest first, then call `load_state_dict`. Load with `torch.load(..., weights_only=True)` or use safetensors.
 - **Logging**: one JSONL event log per run (checks with all signal values, growth events, task boundaries, metrics), plus an optional W&B mirror.
 - **Config**: a Hydra tree under `configs/`: `model/`, `growth/`, `cl_method/`, `optimizer/`, `benchmark/`, plus `seed` and `scenario`. Each value lives in exactly one place. For example, the replay size is `benchmark.replay_buffer_size`, and `cl_method` interpolates it.
-- **Required unit tests** (CI). These are written with the code; #5 (for the Month 1 harness) and #7 exist today.
+- **Required unit tests** (CI). These are written with the code; #3, #5 (for the Month 1 harness) and #7 exist today.
   1. Output is identical (to within `1e-6`) before and after `grow()`, in both train and eval mode.
   2. New parameters appear in the optimizer after growth.
   3. The EWC penalty is exactly 0 for parameters created after the last snapshot.
