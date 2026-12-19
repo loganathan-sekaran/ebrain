@@ -132,6 +132,16 @@ def test_er_memory_counts_the_exemplars(raw: RawData, tmp_path: Path) -> None:
     assert er["total"] - ft["total"] == er["exemplars"]
 
 
+def test_per_task_sampling_gives_every_task_an_equal_share(raw: RawData) -> None:
+    cfg = _cfg("agem", "cl_method.replay.sampling=per_task", "cl_method.replay.batch_size=8")
+    r = Run(cfg, raw)
+    for task in r.stream.tasks:
+        r._add_head(task.index)
+        r._train(task.train_x, task.train_y, r._steps_for(task), task=task.index)
+    assert r.buffer is not None
+    assert (r.buffer.labels // 2).bincount().tolist() == [10, 10, 10]
+
+
 def test_memory_counts_stored_logits_and_penalty_state(raw: RawData, tmp_path: Path) -> None:
     memory = {m: _run(_cfg(m), raw, tmp_path / m)["memory_bytes"] for m in ("derpp", "ewc", "si")}
     assert memory["derpp"]["cl_state"] == 30 * 6 * 4  # float32 logits for all six classes

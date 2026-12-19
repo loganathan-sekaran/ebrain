@@ -44,7 +44,7 @@ def _subseed(seed: int, purpose: int) -> int:
     return (seed + 1) * 1_000_003 + purpose
 
 
-BACKBONE_INIT, BATCHES, AUGMENT, REPLAY, REPLAY_AUGMENT, DROPOUT, FISHER = range(7)
+BACKBONE_INIT, BATCHES, AUGMENT, REPLAY, REPLAY_AUGMENT, DROPOUT, FISHER, MEMORY = range(8)
 HEAD_INIT = 100
 
 
@@ -64,6 +64,10 @@ def check_supported(cfg: DictConfig) -> None:
     method = cfg.cl_method
     if method.replay.strategy not in STRATEGIES:
         raise ValueError(f"unknown replay strategy: {method.replay.strategy!r}")
+    if method.replay.sampling not in ("reservoir", "per_task"):
+        raise ValueError(f"unknown sampling: {method.replay.sampling!r}")
+    if method.replay.sampling == "per_task" and method.replay.strategy == "derpp":
+        raise NotImplementedError("DER++ stores logits during the task; use reservoir sampling")
     if method.ewc.enabled and method.si.enabled:
         raise ValueError("EWC and SI cannot be combined")
     regularized = method.ewc.enabled or method.si.enabled
@@ -137,6 +141,7 @@ class Run:
         self._batches = torch.Generator().manual_seed(_subseed(cfg.seed, BATCHES))
         self._augment = torch.Generator().manual_seed(_subseed(cfg.seed, AUGMENT))
         self._replay_augment = torch.Generator().manual_seed(_subseed(cfg.seed, REPLAY_AUGMENT))
+        self._memory = torch.Generator().manual_seed(_subseed(cfg.seed, MEMORY))
         self._fisher = torch.Generator().manual_seed(_subseed(cfg.seed, FISHER))
         self.steps = 0
         self.train_seconds = 0.0
@@ -203,13 +208,18 @@ class Run:
             self.optimizer.step()
             if self.regularizer is not None:
                 self.regularizer.after_step()
-            if self.buffer is not None and epoch == 0:  # offered once, on first presentation
+            if self.buffer is not None and replay.sampling == "reservoir" and epoch == 0:
+                # offered once, on first presentation
                 self.buffer.add(bx, by, None if logits is None else logits.cpu())
             total += loss
             done += 1
         mean_loss = float(total) / max(done, 1)
         if not math.isfinite(mean_loss):
             raise FloatingPointError("training diverged: the loss is not finite")
+        if self.buffer is not None and replay.sampling == "per_task":
+            share = self.buffer.capacity // len(self.stream.tasks)
+            idx = torch.randperm(len(x), generator=self._memory)[:share]
+            self.buffer.add(x[idx], y[idx])
         if self.regularizer is not None:
             self.regularizer.end_task(*self._consolidation_samples(x, y, task))
         self.steps += done

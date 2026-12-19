@@ -16,4 +16,5 @@ cl_method:
   name: agem_200
   replay:
     first_task: 1
+    sampling: per_task
     batch_size: 128

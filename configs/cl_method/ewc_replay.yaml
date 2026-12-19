@@ -16,6 +16,8 @@ replay:
   first_task: 2                                  # replay starts with this task (1-based)
   buffer_size: ${benchmark.replay_buffer_size}   # single source: the benchmark config
   batch_size: ${benchmark.batch_size}            # replay samples per draw
-  sampling: reservoir                            # each sample offered once, on first presentation
+  # reservoir: each sample offered once, on first presentation (spec §3.1)
+  # per_task: capacity / num_tasks random samples at the end of each task (published A-GEM setup)
+  sampling: reservoir
   alpha: 0.5           # DER++ logit-matching weight; placeholder, tuned
   beta: 0.5            # DER++ label weight on the second draw; placeholder, tuned
