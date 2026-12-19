@@ -1,0 +1,10 @@
+# Online EWC baseline, no replay (spec §3.3)
+defaults:
+  - ewc_replay
+  - _self_
+
+name: ewc
+ewc:
+  enabled: true
+replay:
+  enabled: false

@@ -3,6 +3,8 @@
 import torch
 from torch import Tensor, nn
 
+from ebrain.models.mlp import MLP, xavier_
+
 
 class BasicBlock(nn.Module):
     def __init__(self, in_width: int, width: int, stride: int) -> None:
@@ -57,8 +59,15 @@ class ContinualClassifier(nn.Module):
     logits to one task's block gives that task's own head (task-incremental).
     """
 
-    def __init__(self, backbone: ReducedResNet18, classes_per_task: int, dropout: float) -> None:
+    def __init__(
+        self,
+        backbone: ReducedResNet18 | MLP,
+        classes_per_task: int,
+        dropout: float,
+        xavier_head: bool = False,
+    ) -> None:
         super().__init__()
+        self.xavier_head = xavier_head
         self.backbone = backbone
         self.dropout = nn.Dropout(dropout)
         self.heads = nn.ModuleList()
@@ -71,6 +80,8 @@ class ContinualClassifier(nn.Module):
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(seed)
             head = nn.Linear(self.backbone.out_features, self.classes_per_task)
+            if self.xavier_head:
+                xavier_(head)
         self.heads.append(head.to(device))
         return list(head.parameters())
 

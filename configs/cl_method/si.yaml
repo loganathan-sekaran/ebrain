@@ -1,0 +1,12 @@
+# Synaptic Intelligence baseline (spec §3.3)
+defaults:
+  - ewc_replay
+  - _self_
+
+name: si
+ewc:
+  enabled: false
+si:
+  enabled: true
+replay:
+  enabled: false

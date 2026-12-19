@@ -17,7 +17,7 @@ CONFIG_DIR = Path(__file__).resolve().parents[3] / "configs"
 @hydra.main(version_base="1.3", config_path=str(CONFIG_DIR), config_name="config")
 def main(cfg: DictConfig) -> None:
     check_supported(cfg)  # before any download
-    raw = load_raw(cfg.benchmark.name, Path(cfg.data_dir))
+    raw = load_raw(cfg.benchmark.dataset, Path(cfg.data_dir))
     out = Path(HydraConfig.get().runtime.output_dir) / "events.jsonl"
     result = run(cfg, raw, out)
     summary = {k: round(result[k], 4) for k in ("acc", "bwt", "forgetting") if k in result}

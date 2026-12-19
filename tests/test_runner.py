@@ -81,7 +81,7 @@ def test_restrict_to_task_leaves_only_the_samples_own_classes() -> None:
 
 
 @pytest.mark.parametrize("scenario", ["class_incremental", "task_incremental"])
-@pytest.mark.parametrize("method", ["finetune", "er"])
+@pytest.mark.parametrize("method", ["finetune", "er_ace", "derpp", "agem", "si", "ewc_replay"])
 def test_same_seed_gives_the_same_metrics(
     method: str, scenario: str, raw: RawData, tmp_path: Path
 ) -> None:
@@ -103,7 +103,7 @@ def test_methods_are_paired_by_seed(raw: RawData) -> None:
         with torch.random.fork_rng():
             torch.manual_seed(0)
             r._add_head(0)
-            r._train(task.train_x, task.train_y, r._steps_for(task), replay=False)
+            r._train(task.train_x, task.train_y, r._steps_for(task), task=0)
             torch.rand(1 + len(states))  # later heads must not depend on the global RNG state
             r._add_head(1)
         states.append(r.model.state_dict())
@@ -112,7 +112,7 @@ def test_methods_are_paired_by_seed(raw: RawData) -> None:
 
 def test_every_method_takes_the_same_number_of_steps(raw: RawData, tmp_path: Path) -> None:
     # 80 images per task, 90% for training, batches of 8, 1 epoch, 3 tasks
-    for method in ("finetune", "er", "joint"):
+    for method in ("finetune", "er", "joint", "ewc", "si", "derpp", "agem", "er_ace"):
         assert _run(_cfg(method), raw, tmp_path / method)["steps"] == 3 * 9
 
 
@@ -120,7 +120,7 @@ def test_the_buffer_is_offered_each_sample_once(raw: RawData) -> None:
     r = Run(_cfg("er", "benchmark.epochs_per_task=3"), raw)
     task = r.stream.tasks[0]
     r._add_head(0)
-    r._train(task.train_x, task.train_y, r._steps_for(task), replay=False)
+    r._train(task.train_x, task.train_y, r._steps_for(task), task=0)
     assert r.buffer is not None
     assert r.buffer.offered == 72
 
@@ -130,6 +130,14 @@ def test_er_memory_counts_the_exemplars(raw: RawData, tmp_path: Path) -> None:
     ft = _run(_cfg("finetune"), raw, tmp_path / "ft")["memory_bytes"]
     assert er["exemplars"] == 30 * (12 * 12 + 8)
     assert er["total"] - ft["total"] == er["exemplars"]
+
+
+def test_memory_counts_stored_logits_and_penalty_state(raw: RawData, tmp_path: Path) -> None:
+    memory = {m: _run(_cfg(m), raw, tmp_path / m)["memory_bytes"] for m in ("derpp", "ewc", "si")}
+    assert memory["derpp"]["cl_state"] == 30 * 6 * 4  # float32 logits for all six classes
+    parameters = memory["ewc"]["parameters"]
+    assert memory["ewc"]["cl_state"] == 2 * parameters  # importance and anchor
+    assert memory["si"]["cl_state"] == 3 * parameters  # plus the running path integral
 
 
 def test_learns_easy_classes_when_trained_jointly(raw: RawData, tmp_path: Path) -> None:
@@ -145,13 +153,13 @@ def test_task_incremental_scores_each_task_on_its_own_classes(raw: RawData) -> N
         r = Run(_cfg("finetune", f"scenario={scenario}", "benchmark.epochs_per_task=5"), raw)
         task = r.stream.tasks[0]
         r._add_head(0)
-        r._train(task.train_x, task.train_y, r._steps_for(task), replay=False)
-        before = r.accuracy(task)
+        r._train(task.train_x, task.train_y, r._steps_for(task), task=0)
+        before = r.accuracy(task)[0]
         r._add_head(1)
         last = r.model.heads[1]
         assert isinstance(last, torch.nn.Linear)
         torch.nn.init.constant_(last.bias, 1e4)
-        scores[scenario] = (before, r.accuracy(task))
+        scores[scenario] = (before, r.accuracy(task)[0])
     assert scores["class_incremental"][0] > 0.5
     assert scores["class_incremental"][1] == 0.0
     assert scores["task_incremental"][0] == scores["task_incremental"][1]
@@ -201,8 +209,8 @@ def test_divergence_fails_the_run_and_the_report(raw: RawData, tmp_path: Path) -
 @pytest.mark.parametrize(
     "overrides",
     [
-        ["cl_method=ewc_replay"],
         ["growth=plateau_pressure"],
+        ["cl_method=derpp", "cl_method.ewc.enabled=true"],
         ["model.preallocated_blocks=[0,0,0,1]"],
     ],
 )

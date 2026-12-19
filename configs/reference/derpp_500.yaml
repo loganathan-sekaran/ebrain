@@ -1,0 +1,21 @@
+# @package _global_
+# Buzzega et al. 2020 (arXiv 2004.07211), Sequential MNIST, derpp_500. Settings from their code (tag
+# neurips2020, utils/best_args.py).
+defaults:
+  - override /benchmark: seq_mnist
+  - override /model: mlp
+  - override /growth: none
+  - override /cl_method: derpp
+
+benchmark:
+  replay_buffer_size: 500
+optimizer:
+  lr: 0.03
+  momentum: 0.0
+cl_method:
+  name: derpp_500
+  replay:
+    first_task: 1
+    batch_size: 10
+    alpha: 1.0
+    beta: 0.5

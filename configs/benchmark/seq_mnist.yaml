@@ -1,0 +1,14 @@
+# Sequential MNIST as in published setups (Buzzega et al. 2020), for reproduction checks (spec §3.3).
+# Digit pairs in label order, all training data, batches of 10, pixels in [0, 1].
+name: seq_mnist
+dataset: mnist
+class_order: natural
+normalize: false
+num_tasks: 5
+classes_per_task: 2
+train_images_per_task_min: 11263
+epochs_per_task: 1
+batch_size: 10
+val_fraction: 0.0
+replay_buffer_size: 500
+augmentation: none

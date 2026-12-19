@@ -1,5 +1,8 @@
 # Gated stream (spec §3.1)
 name: split_cifar100
+dataset: cifar100
+class_order: seeded              # seeded | natural (published reference setups)
+normalize: true
 num_tasks: 10
 classes_per_task: 10
 train_images_per_task_min: 5000   # 500 per class, before the validation split

@@ -1,5 +1,8 @@
 # Smoke-test stream (spec §3.1)
 name: split_mnist
+dataset: mnist
+class_order: seeded              # seeded | natural (published reference setups)
+normalize: true
 num_tasks: 5
 classes_per_task: 2
 train_images_per_task_min: 11263  # smallest possible digit pair (4, 5), before the validation split

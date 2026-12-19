@@ -1,0 +1,11 @@
+# DER++ baseline (spec §3.3)
+defaults:
+  - ewc_replay
+  - _self_
+
+name: derpp
+ewc:
+  enabled: false
+replay:
+  enabled: true
+  strategy: derpp

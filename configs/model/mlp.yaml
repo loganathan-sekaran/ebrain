@@ -1,0 +1,7 @@
+# Two hidden layers of 100 ReLU units with Xavier init, as in published Sequential-MNIST setups.
+# For reproduction checks only (spec §3.3); Track A uses reduced_resnet18.
+name: mlp
+width: 100
+head: fixed
+head_dropout: 0.0
+preallocated_blocks: []
