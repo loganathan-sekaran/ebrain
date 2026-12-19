@@ -129,7 +129,8 @@ The main results table covers both tracks and both scenarios. Ablations run only
 ### 3.5 Tuning
 
 - **Tuning stream.** Split-CIFAR-100 with class-order seed 1000. It uses the same images and classes as the evaluation stream, in a different task assignment. Decisions use only the validation slices.
-- **Per-method grid.** Learning rate ∈ {0.01, 0.03, 0.1}, weight decay ∈ {0, 5e-4}, plus each method's own key hyperparameter: for example EWC λ ∈ {10, 100, 1000}, continual backprop's replacement rate, and shrink-and-perturb's shrink factor and noise scale. That is about 6–18 runs per method.
+- **Per-method grid.** Learning rate ∈ {0.01, 0.03, 0.1}, weight decay ∈ {0, 5e-4}, plus each method's own key hyperparameter: for example EWC λ ∈ {1, 10, 100}, plus 0 wherever EWC is combined with replay, continual backprop's replacement rate, and shrink-and-perturb's shrink factor and noise scale. That is about 6–18 runs per method.
+- **λ = 0 is a real option.** Untuned, EWC lowered the accuracy of replay at every strength tried ([first CIFAR-100 results](results/h1-split-cifar100-baselines.md)). If tuning picks 0 for the growth method, EWC is dropped from every gate arm alike, and the "Growth, no EWC" ablation is replaced by one that adds EWC.
 - **Controller thresholds** (δ, ρ, α, τ_H in §4.2) are tuned on the same stream.
 - **When.** All tuning happens in Month 2, before the `prereg/gate-1` tag ([PLAN.md §3](PLAN.md#decision-rule-all-gates)). Arms whose architecture comes from a grown run (pre-allocated, width-matched, the plasticity baselines) are tuned on the architecture of the tuning stream's own grown run. After the tag nothing is tuned; every arm runs with the tagged configs.
 
