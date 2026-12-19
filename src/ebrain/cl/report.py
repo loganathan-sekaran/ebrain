@@ -8,7 +8,7 @@ from typing import Any
 from ebrain.cl.log import read_events
 from ebrain.cl.metrics import mean_ci
 
-METRICS = ("acc", "bwt", "forgetting", "learning_accuracy")
+METRICS = ("acc", "bwt", "forgetting", "learning_accuracy", "masked_acc")
 
 
 def load_runs(root: Path) -> list[dict[str, Any]]:

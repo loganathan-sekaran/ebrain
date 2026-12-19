@@ -1,0 +1,11 @@
+# A-GEM baseline (spec §3.3)
+defaults:
+  - ewc_replay
+  - _self_
+
+name: agem
+ewc:
+  enabled: false
+replay:
+  enabled: true
+  strategy: agem

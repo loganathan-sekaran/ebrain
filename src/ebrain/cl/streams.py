@@ -13,10 +13,12 @@ from pathlib import Path
 import torch
 from torch import Tensor
 
+Stats = tuple[tuple[float, ...], tuple[float, ...]]
+
 # Per-channel mean and std of the training images scaled to [0, 1].
-NORMALIZATION: dict[str, tuple[tuple[float, ...], tuple[float, ...]]] = {
-    "split_mnist": ((0.1307,), (0.3081,)),
-    "split_cifar100": ((0.5071, 0.4865, 0.4409), (0.2673, 0.2564, 0.2762)),
+NORMALIZATION: dict[str, Stats] = {
+    "mnist": ((0.1307,), (0.3081,)),
+    "cifar100": ((0.5071, 0.4865, 0.4409), (0.2673, 0.2564, 0.2762)),
 }
 
 
@@ -59,33 +61,43 @@ class TaskStream:
         return len(self.tasks) * self.classes_per_task
 
 
-def load_raw(name: str, root: Path, download: bool = True) -> RawData:
+def load_raw(dataset: str, root: Path, download: bool = True) -> RawData:
     """Load a benchmark through torchvision (the ``h1`` extra)."""
     from torchvision import datasets
 
-    if name == "split_mnist":
+    if dataset == "mnist":
         sets = [datasets.MNIST(root, train=t, download=download) for t in (True, False)]
         xs = [s.data.unsqueeze(1) for s in sets]
         ys = [s.targets.long() for s in sets]
-    elif name == "split_cifar100":
+    elif dataset == "cifar100":
         cifar = [datasets.CIFAR100(root, train=t, download=download) for t in (True, False)]
         xs = [torch.from_numpy(s.data).permute(0, 3, 1, 2).contiguous() for s in cifar]
         ys = [torch.tensor(s.targets, dtype=torch.long) for s in cifar]
     else:
-        raise ValueError(f"unknown benchmark: {name}")
+        raise ValueError(f"unknown dataset: {dataset}")
     return RawData(xs[0], ys[0], xs[1], ys[1])
 
 
 def make_stream(
-    name: str, raw: RawData, num_tasks: int, classes_per_task: int, val_fraction: float, seed: int
+    name: str,
+    raw: RawData,
+    num_tasks: int,
+    classes_per_task: int,
+    val_fraction: float,
+    seed: int,
+    class_order: str = "seeded",
 ) -> TaskStream:
+    """``class_order="natural"`` keeps the label order, as published reference setups do."""
+    if class_order not in ("seeded", "natural"):
+        raise ValueError(f"unknown class order: {class_order!r}")
     labels = torch.unique(raw.train_y)
     if len(labels) != num_tasks * classes_per_task:
         raise ValueError(
             f"{name}: {len(labels)} classes cannot form {num_tasks} tasks of {classes_per_task}"
         )
     gen = torch.Generator().manual_seed(seed)
-    order = labels[torch.randperm(len(labels), generator=gen)]
+    shuffle = torch.randperm(len(labels), generator=gen)
+    order = labels[shuffle] if class_order == "seeded" else labels
     position = torch.full((int(labels.max()) + 1,), -1, dtype=torch.long)
     position[order] = torch.arange(len(order))
     train_pos, test_pos = position[raw.train_y], position[raw.test_y]
@@ -144,10 +156,13 @@ def crop_flip(x: Tensor, gen: torch.Generator, pad: int = 4) -> Tensor:
     ]
 
 
-def normalize(x: Tensor, name: str, device: torch.device) -> Tensor:
-    mean, std = NORMALIZATION[name]
-    shape = (1, -1, 1, 1)
+def normalize(x: Tensor, stats: Stats | None, device: torch.device) -> Tensor:
+    """Scale uint8 images to [0, 1], then standardize each channel if ``stats`` is given."""
     scaled = x.to(device).float() / 255.0
+    if stats is None:
+        return scaled
+    mean, std = stats
+    shape = (1, -1, 1, 1)
     return (scaled - torch.tensor(mean, device=device).view(shape)) / torch.tensor(
         std, device=device
     ).view(shape)

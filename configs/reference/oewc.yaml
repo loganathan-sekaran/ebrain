@@ -1,0 +1,18 @@
+# @package _global_
+# Buzzega et al. 2020 (arXiv 2004.07211), Sequential MNIST, oewc. Settings from their code (tag
+# neurips2020, utils/best_args.py).
+defaults:
+  - override /benchmark: seq_mnist
+  - override /model: mlp
+  - override /growth: none
+  - override /cl_method: ewc
+
+optimizer:
+  lr: 0.03
+  momentum: 0.0
+cl_method:
+  name: oewc
+  ewc:
+    lambda: 180.0      # published 90 without the factor 1/2
+    gamma: 1.0
+    solver: gradient

@@ -44,6 +44,8 @@ Create a model that mimics human brain development, starting from basic sensory 
 - **[appendix-a-bio-inspired-neuron-research-branch.md](appendix-a-bio-inspired-neuron-research-branch.md)** - Spiking/STDP research branch (off the critical path)
 - **[appendix-b-architecture-v1-unscheduled.md](appendix-b-architecture-v1-unscheduled.md)** - The v1 component designs, unscheduled and with known defects
 - **[results/h1-split-mnist-smoke.md](results/h1-split-mnist-smoke.md)** - Horizon 1 harness smoke test on Split-MNIST
+- **[results/h1-reproduction-check.md](results/h1-reproduction-check.md)** - Baselines against published numbers
+- **[results/h1-split-cifar100-baselines.md](results/h1-split-cifar100-baselines.md)** - First Split-CIFAR-100 baselines, untuned
 - **[archive/](archive/README.md)** - Superseded documents, kept for history
 
 ## Project Status

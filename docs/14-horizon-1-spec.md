@@ -52,6 +52,8 @@ Either answer is publishable as a careful empirical result. If Gate 1 condition 
 
 - **Batches.** Each optimizer step uses **32 current-task samples**, plus **32 replay samples** from task 2 on, for methods that replay. The last partial batch of each epoch is dropped, so steps per task = ⌊training images / 32⌋ × epochs, as `tests/test_config.py` assumes.
 - **Replay batches.** Exemplars are drawn without replacement from the whole buffer, which from epoch 2 on also holds current-task samples. The loss is the mean cross-entropy over the joined batch.
+- **A-GEM** takes its reference gradient from earlier-task exemplars only, since it constrains the loss on earlier tasks.
+- **Masked accuracy.** Class-incremental runs also report accuracy with the other tasks' outputs masked at test time (`masked_acc`). Published "Task-IL" numbers often mean this, not our task-incremental scenario, which also trains with the mask.
 - **Joint training** sees all tasks in one shuffled stream, for the same total number of optimizer steps as a sequential method. It has no task sequence, so only ACC is defined for it.
 - **Splits.** Every method trains on the same 90% of each task's training data. The other 10% is that task's validation slice, used only by the controller, for tuning, and as the source of the calibration set (§4.5).
 - **Augmentation.** CIFAR uses random crop (pad 4) and horizontal flip, applied to replayed samples too. MNIST has no augmentation. This is the same for every method.
@@ -104,7 +106,7 @@ All baselines run in the same harness, with the same backbone (including the hea
 | **Continual backprop** (Dohare et al. 2024) on the pre-allocated architecture, with the same CL method. Reinitialized units get their Fisher entries reset, like new parameters after growth (§4.4). | Plasticity control, reported ([PLAN.md §3.1](PLAN.md#31-gate-1-end-of-month-3)) | class-incremental |
 | **Shrink-and-perturb** (Ash & Adams 2020) on the pre-allocated architecture, with the same CL method, applied at each task boundary after the EWC snapshot. Shrink factor and noise scale are tuned (§3.5). | Plasticity control, reported | class-incremental |
 
-**Reproduction check.** Implementations may come from Avalanche or Mammoth, or be written by us. Before any implementation is trusted, it must reproduce a published reference number to within 3 points on that reference's own configuration. Record the reference and our number in the Gate 1 report.
+**Reproduction check.** Implementations may come from Avalanche or Mammoth, or be written by us. Before any implementation is trusted, it must reproduce a published reference number to within 3 points on that reference's own configuration. Record the reference and our number in the Gate 1 report. Status so far: [results/h1-reproduction-check.md](results/h1-reproduction-check.md).
 
 ### 3.4 Ablations (Track A, class-incremental Split-CIFAR-100)
 
@@ -127,7 +129,8 @@ The main results table covers both tracks and both scenarios. Ablations run only
 ### 3.5 Tuning
 
 - **Tuning stream.** Split-CIFAR-100 with class-order seed 1000. It uses the same images and classes as the evaluation stream, in a different task assignment. Decisions use only the validation slices.
-- **Per-method grid.** Learning rate ∈ {0.01, 0.03, 0.1}, weight decay ∈ {0, 5e-4}, plus each method's own key hyperparameter: for example EWC λ ∈ {10, 100, 1000}, continual backprop's replacement rate, and shrink-and-perturb's shrink factor and noise scale. That is about 6–18 runs per method.
+- **Per-method grid.** Learning rate ∈ {0.01, 0.03, 0.1}, weight decay ∈ {0, 5e-4}, plus each method's own key hyperparameter: for example EWC λ ∈ {1, 10, 100}, plus 0 wherever EWC is combined with replay, continual backprop's replacement rate, and shrink-and-perturb's shrink factor and noise scale. That is about 6–18 runs per method.
+- **λ = 0 is a real option.** Untuned, EWC lowered the accuracy of replay at every strength tried ([first CIFAR-100 results](results/h1-split-cifar100-baselines.md)). If tuning picks 0 for the growth method, EWC is dropped from every gate arm alike, and the "Growth, no EWC" ablation is replaced by one that adds EWC.
 - **Controller thresholds** (δ, ρ, α, τ_H in §4.2) are tuned on the same stream.
 - **When.** All tuning happens in Month 2, before the `prereg/gate-1` tag ([PLAN.md §3](PLAN.md#decision-rule-all-gates)). Arms whose architecture comes from a grown run (pre-allocated, width-matched, the plasticity baselines) are tuned on the architecture of the tuning stream's own grown run. After the tag nothing is tuned; every arm runs with the tagged configs.
 
@@ -189,6 +192,9 @@ grow          feasible ∧ plateau ∧ (underfit ∨ interference)
 - Update `F ← γ·F + F_task`, with γ tuned within {0.9, 1.0}.
 - Snapshot `θ* ← θ`.
 - Penalty: `(λ/2) Σ_p F_p (θ_p − θ*_p)²`.
+- **The penalty is applied as a proximal step, not as a gradient.** After each SGD step on the task loss, `θ_p ← (θ_p + a_p·θ*_p) / (1 + a_p)` with `a_p = lr/(1 − momentum) · λ·F_p`.
+  - Gradient descent on the penalty diverges for any parameter with `lr·λ·F_p > 2(1 + momentum)`, which is 3.8 here. F accumulates over tasks, so this limit is reached sooner or later. On Split-CIFAR-100 with lr 0.03 and λ = 100, three weights of the first BatchNorm passed it after task 3, and all 10 runs diverged (December 2026).
+  - The proximal step has the same fixed point and is stable for every λ and learning rate in the tuning grid. The gradient form stays available for reproduction checks (`ewc.solver`).
 - **Parameters created after the last snapshot have no Fisher entry, so their penalty is zero** until the next boundary. The pre-allocated control isolates how much of the gain comes from this burst of unregularized plasticity.
 - Keys are stable module paths. Blocks are appended to a `nn.ModuleList` per stage, which never renames existing entries.
 - The Fisher and θ* cost memory: about 8.7 MB at 1.09M parameters, more than the 2,000-exemplar buffer (about 6.1 MB as uint8). This counts toward **Memory** (§3.2).
@@ -215,7 +221,7 @@ One component serves every consumer of uncertainty: the uncertainty trigger vari
 - **Checkpoints** store an *architecture manifest* (blocks per stage) next to the `state_dict`. To load, rebuild from the manifest first, then call `load_state_dict`. Load with `torch.load(..., weights_only=True)` or use safetensors.
 - **Logging**: one JSONL event log per run (checks with all signal values, growth events, task boundaries, metrics), plus an optional W&B mirror.
 - **Config**: a Hydra tree under `configs/`: `model/`, `growth/`, `cl_method/`, `optimizer/`, `benchmark/`, plus `seed` and `scenario`. Each value lives in exactly one place. For example, the replay size is `benchmark.replay_buffer_size`, and `cl_method` interpolates it.
-- **Required unit tests** (CI). These are written with the code; #5 (for the Month 1 harness) and #7 exist today.
+- **Required unit tests** (CI). These are written with the code; #3, #5 (for the Month 1 harness) and #7 exist today.
   1. Output is identical (to within `1e-6`) before and after `grow()`, in both train and eval mode.
   2. New parameters appear in the optimizer after growth.
   3. The EWC penalty is exactly 0 for parameters created after the last snapshot.

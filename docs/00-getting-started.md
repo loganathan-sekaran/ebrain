@@ -115,7 +115,7 @@ python -m ebrain.cl.report logs/mnist-smoke
 ```
 
 - Datasets download to `data/` on first use. Each run writes one `events.jsonl` under `log_dir`, and never overwrites an existing one.
-- The default config describes the full H1 method. Growth and online EWC are not implemented yet (Month 2), so until then pass `growth=none` and one of `finetune`, `er` or `joint`. Other combinations are refused, not silently changed.
+- The default config describes the full H1 method. Growth is not implemented yet (Month 2), so until then pass `growth=none` and one of the methods in `configs/cl_method/`. Unsupported combinations are refused, not silently changed.
 - Runs are deterministic on CPU. GPU and MPS runs may differ slightly between repeats.
 
 ---
