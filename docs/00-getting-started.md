@@ -32,9 +32,10 @@ Repository layout:
 
 | Path | Contents |
 |---|---|
-| `src/ebrain/` | The package. All library code goes here. |
+| `src/ebrain/cl/` | The continual-learning harness: streams, replay, metrics, runner, event log, report |
+| `src/ebrain/models/` | The Track A backbone with its expanding head |
 | `configs/` | Hydra config tree: `model/`, `growth/`, `cl_method/`, `optimizer/`, `benchmark/`, plus `seed` and `scenario` |
-| `tests/` | pytest suite. Today it holds the config, schedule-feasibility, docs-link and single-source tests; the other required H1 tests arrive with the code ([14 §5](14-horizon-1-spec.md#5-implementation-constraints)). |
+| `tests/` | pytest suite. It covers the configs, schedule feasibility, the docs, and the continual-learning harness; the growth, EWC and calibration tests arrive with that code ([14 §5](14-horizon-1-spec.md#5-implementation-constraints)). |
 | `docs/` | Design docs. PLAN.md is canonical. |
 
 Clone the repository:
@@ -76,7 +77,7 @@ ruff check . && ruff format --check .
 Type-check:
 
 ```bash
-mypy src
+mypy
 ```
 
 Run the tests:
@@ -87,6 +88,36 @@ pytest
 
 CI (`.github/workflows/ci.yml`) runs the same checks on Python 3.12 and 3.13, with a CPU-only PyTorch.
 
+### Running an experiment
+
+Real runs need the benchmark loaders:
+
+```bash
+pip install -e ".[dev,h1]"
+```
+
+One run. Any config value can be overridden on the command line:
+
+```bash
+python -m ebrain.cl benchmark=split_mnist growth=none cl_method=er seed=0
+```
+
+A sweep over methods and seeds (Hydra multirun):
+
+```bash
+python -m ebrain.cl -m benchmark=split_mnist growth=none cl_method=finetune,er,joint seed=0,1,2,3,4 log_dir=logs/mnist-smoke
+```
+
+The table of means and 95% CIs over seeds:
+
+```bash
+python -m ebrain.cl.report logs/mnist-smoke
+```
+
+- Datasets download to `data/` on first use. Each run writes one `events.jsonl` under `log_dir`, and never overwrites an existing one.
+- The default config describes the full H1 method. Growth and online EWC are not implemented yet (Month 2), so until then pass `growth=none` and one of `finetune`, `er` or `joint`. Other combinations are refused, not silently changed.
+- Runs are deterministic on CPU. GPU and MPS runs may differ slightly between repeats.
+
 ---
 
 ## 3. First Week
@@ -95,15 +126,15 @@ Aligned with [14 §7](14-horizon-1-spec.md#7-month-by-month), Month 1 (TRK-16).
 
 - [ ] Environment set up; `ruff`, `mypy` and `pytest` pass locally.
 - [ ] Read PLAN.md and doc 14 in full. Write down any question the spec does not answer and raise it before coding.
-- [ ] CL harness skeleton in `src/ebrain/`:
-  - [ ] Task streams: Split-MNIST and Split-CIFAR-100, with the class-to-task assignment fixed by seed ([14 §3.1](14-horizon-1-spec.md#31-streams)).
-  - [ ] Class-incremental (single expanding head) and task-incremental (multi-head) scenarios.
-  - [ ] Accuracy matrix R_{j,i} and the metrics in [14 §3.2](14-horizon-1-spec.md#32-metrics): ACC, BWT, forgetting, learning accuracy, FWT_ST, params, memory in bytes, compute. Calibration metrics come with the uncertainty service in Month 2.
-  - [ ] Reservoir replay buffer with a configurable, method-independent budget.
-  - [ ] One JSONL event log per run: task boundaries, metrics, and (later) growth events.
-  - [ ] Hydra config tree under `configs/`.
-- [ ] Reproduce one baseline end to end: **fine-tune** and **ER** on Split-MNIST, several seeds, ACC and BWT reported with 95% CIs.
-- [ ] Unit tests for the metric functions on a hand-computed R matrix.
+- [x] CL harness skeleton in `src/ebrain/cl/`:
+  - [x] Task streams: Split-MNIST and Split-CIFAR-100, with the class-to-task assignment fixed by seed ([14 §3.1](14-horizon-1-spec.md#31-streams)).
+  - [x] Class-incremental (single expanding head) and task-incremental (multi-head) scenarios.
+  - [x] Accuracy matrix R_{j,i} and the metrics in [14 §3.2](14-horizon-1-spec.md#32-metrics): ACC, BWT, forgetting, learning accuracy, FWT_ST, params, memory in bytes, compute. Calibration metrics come with the uncertainty service in Month 2.
+  - [x] Reservoir replay buffer with a configurable, method-independent budget.
+  - [x] One JSONL event log per run: task boundaries, metrics, and (later) growth events.
+  - [x] Hydra config tree under `configs/`.
+- [x] Run **fine-tune** and **ER** on Split-MNIST end to end, several seeds, ACC and BWT reported with 95% CIs ([results](results/h1-split-mnist-smoke.md)).
+- [x] Unit tests for the metric functions on a hand-computed R matrix.
 - [ ] CI green on your PR.
 
 ---

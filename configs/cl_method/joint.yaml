@@ -1,0 +1,11 @@
+# Joint training on all tasks: upper bound (spec §3.3)
+defaults:
+  - ewc_replay
+  - _self_
+
+name: joint
+joint: true
+ewc:
+  enabled: false
+replay:
+  enabled: false

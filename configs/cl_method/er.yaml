@@ -1,0 +1,11 @@
+# Experience replay baseline (spec §3.3)
+defaults:
+  - ewc_replay
+  - _self_
+
+name: er
+joint: false
+ewc:
+  enabled: false
+replay:
+  enabled: true

@@ -43,11 +43,12 @@ Create a model that mimics human brain development, starting from basic sensory 
 - **[13-design-review-2026-11.md](13-design-review-2026-11.md)** - Full design review (Nov 2026), action items TRK-11 to TRK-29
 - **[appendix-a-bio-inspired-neuron-research-branch.md](appendix-a-bio-inspired-neuron-research-branch.md)** - Spiking/STDP research branch (off the critical path)
 - **[appendix-b-architecture-v1-unscheduled.md](appendix-b-architecture-v1-unscheduled.md)** - The v1 component designs, unscheduled and with known defects
+- **[results/h1-split-mnist-smoke.md](results/h1-split-mnist-smoke.md)** - Horizon 1 harness smoke test on Split-MNIST
 - **[archive/](archive/README.md)** - Superseded documents, kept for history
 
 ## Project Status
 
-See [PLAN.md](PLAN.md). Current stage: Stage 0 (repo hygiene). Horizon 1 starts when it lands.
+See [PLAN.md](PLAN.md). Current stage: Horizon 1, Month 1. The harness and its first three baselines run; see [how to run an experiment](00-getting-started.md#running-an-experiment).
 
 ## Quick Start
 
